@@ -343,7 +343,8 @@ Admin scope from the decisions: *viewing, managing and troubleshooting*; user, r
 | User self-service account management (profile edit, password reset, account deletion) | Confirmed: only register (US-03) and unsubscribe (US-24) in the POC |
 | Web scraping of news sites | Avoid: rate limits, legal issues. Official feeds/APIs only |
 | Slack bot / OAuth app install | Incoming Webhooks are enough for the POC |
-| Horizontal scaling, message broker as internal infrastructure | Small scale; a single service + one DB is enough. (Kafka as an *output* is backlog item BL-04, which is a different thing) |
+| Kafka as internal infrastructure | RabbitMQ is the dispatch broker (ADR-010). (Kafka as an *output* is backlog item BL-04, which is a different thing) |
+| Temporal workflows | Future improvement (BL-06, ADR-011) |
 
 ## 11. Backlog (nice to have)
 
@@ -377,6 +378,13 @@ Not in the POC. The design must not block these items (see US-07). The ACs are d
 
 - **AC-BL05.1** Given each new type, then it's added only as a new output adapter (AC-07.1).
 
+### BL-06 Durable delivery workflows with Temporal
+*As an* operator, *I want* each notification sent and tracked as a durable workflow, *so that* multi-step flows (escalation to a fallback channel, acknowledgements, digests, exact `Retry-After` timers) are reliable and every step is traceable.
+
+- **AC-BL06.1** Given a Slack delivery that fails 3× with temporary errors, when a fallback channel is configured, then the workflow sends it through the fallback channel, and every step is visible in the delivery history.
+- **AC-BL06.2** Given `Retry-After: 120`, then the next attempt runs after 120 s (not rounded to a bucket).
+- **AC-BL06.3** Given the migration, then the existing `ChannelAdapter` implementations are reused unchanged as activities (ADR-011).
+
 ## 12. Non-functional requirements
 
 | ID | Requirement | MoSCoW |
@@ -385,7 +393,8 @@ Not in the POC. The design must not block these items (see US-07). The ACs are d
 | NFR-02 | All Must ACs are covered by automated tests; no test calls a live external API | Must |
 | NFR-03 | Secrets (SMTP password, admin bootstrap password, API keys) come from environment/config, never from the repo | Must |
 | NFR-04 | All timestamps are stored and shown in UTC | Must |
-| NFR-05 | Sized for hundreds of users and a few thousand events/day on a single instance | Must |
+| NFR-05 | Sized for hundreds of users and a few thousand events/day; runs as a single instance in the POC | Must |
+| NFR-08 | Dispatch scales horizontally: more consumer instances can be added without code changes (RabbitMQ competing consumers, ADR-010) | Should |
 | NFR-06 | Each source and channel call has a timeout (e.g. 10 s), so a hanging provider can't block the scheduler | Should |
 | NFR-07 | Structured logs with event/delivery IDs for troubleshooting | Should |
 

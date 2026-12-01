@@ -50,8 +50,11 @@ The evaluation is about the **process**, not the code: how the AI was directed, 
 - `task/` – original task description (read-only, do not edit)
 - `docs/01-brief-analysis.md` – open questions, investigation, **Decisions from investigation** (owned by the user)
 - `docs/02-requirements.md` – user stories with Given/When/Then ACs, MoSCoW scope, backlog, NFRs, interpretations
+- `docs/03-architecture.md` – pipeline, data model, channel adapter contract, flows, deviations (§12)
+- `docs/adr/ADR-xxx-*.md` – one ADR per major decision (index in `03-architecture.md` §13)
 - `PROMPTS.md` – full prompt history (mandatory deliverable, see Rule #1)
 - `CLAUDE.md` – this file
+- Code (once implemented): `services/`, `commons/`, `gradle/build-logic/`, `admin-ui/`, `docker/` – see *Engineering conventions* below
 
 ## Working rules
 
@@ -62,3 +65,49 @@ The evaluation is about the **process**, not the code: how the AI was directed, 
 5. **Keep outputs modular:** notification outputs go through the output adapter interface (US-07), so FCM, Kafka and others can be added without core changes.
 6. **Commits:** one per milestone with meaningful messages, prefixed with the ticket (e.g. `JIRA-3 …`). Only commit when the user asks.
 7. Keep documents short and factual; prefer lists and tables over prose.
+
+## Engineering conventions
+
+Full version and rationale: `docs/adr/ADR-001-stack.md`. If this section and ADR-001 disagree, ADR-001 wins; fix this section.
+
+### Services and structure
+
+- Two applications: `services/alerting-service` (users, rules, sources, matching, admin API, outbox) and `services/notification-service` (consumers, channel adapters, retry, delivery log). Both Kotlin, Spring Boot WebFlux + Reactor.
+- Shared code only in `commons/{mongo-reactive, mongo-test-support, rabbit-reactive, observability, web}`. A service never depends on another service module.
+- Build logic only in `gradle/build-logic/{versions, settings-plugins, platform, plugins, codestyle}`.
+- Gradle project paths mirror directories (`services/catalog-service` → `:services:catalog-service`).
+
+### Commands
+
+```bash
+./gradlew check                                        # must pass before every commit
+./gradlew :services:catalog-service:check              # one module (example path)
+./gradlew :services:catalog-service:detekt             # after every Kotlin change in that module
+./gradlew :services:<java-module>:checkstyleMain :services:<java-module>:pmdMain   # after Java changes, if the tasks exist
+docker compose -f docker-compose.infra.yml up -d       # from docker/: infra only
+```
+
+- Always `./gradlew`, never a locally installed `gradle`.
+- Run only the affected module after a change; run the full `./gradlew check` before reporting a milestone as done.
+
+### Build rules
+
+- **Versions** only in `gradle/build-logic/versions/libs.versions.toml` (sections `versions`, `libraries`, `bundles`, `plugins`, each sorted alphabetically). Never a version in a module build file.
+  - BOM-managed libraries have no version; the BOM always has one.
+  - `strictly` only for known breakers (`mongodb-driver`, `springBoot`).
+  - Prefer bundles over single libraries. Plugins are applied via `alias(libs.plugins.x)`.
+- **New library:** add it to the catalog first, then make sure a BOM manages it or add a `constraints` entry in the platform.
+- **Modules** apply one `prep.module.*` + one `prep.lang.*` + optional `prep.support.*` plugins.
+- **Plugins** stay small and single-purpose; add a new plugin instead of conditionals. Logic goes into Kotlin classes in `plugins/src/main/kotlin`.
+- Lazy task API only (`tasks.register`, `Provider` / `Property`). No `allprojects {}` / `subprojects {}`, no `buildSrc`. Everything must work with the configuration cache (no `project` access at execution time).
+- `implementation` by default; `api` only when the type is part of the module's public API.
+- Reproducible jars: never add build time, git hash or version to the manifest or resources.
+- Never commit `org.gradle.java.home` or credentials.
+- Gradle wrapper: committed, `distributionSha256Sum` set, `-bin` distribution. Wrapper upgrades go in their own commit.
+
+### Code rules
+
+- Kotlin: JVM 17 toolchain, warnings are errors, `-Xjsr305=strict`. Java (if added): toolchain 17, `-Werror` on main, Checkstyle + PMD.
+- Blocking calls (`JavaMailSender`, bcrypt) run on `Schedulers.boundedElastic()`, never on the Netty event loop.
+- Channel adapters stay broker-agnostic (ADR-008); only `messaging` packages depend on Spring AMQP (ArchUnit).
+- Test names start with the AC ID, e.g. ``fun `AC-21_1 re-poll does not create a second delivery`()``.
