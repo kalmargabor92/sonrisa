@@ -52,8 +52,11 @@ The evaluation is about the **process**, not the code: how the AI was directed, 
 - `docs/02-requirements.md` – user stories with Given/When/Then ACs, MoSCoW scope, backlog, NFRs, interpretations
 - `docs/03-architecture.md` – pipeline, data model, channel adapter contract, flows, deviations (§12)
 - `docs/adr/ADR-xxx-*.md` – one ADR per major decision (index in `03-architecture.md` §13)
+- `docs/04-implementation-status.md` – which stories/ACs the code covers, with test names; update after every slice
 - `PROMPTS.md` – full prompt history (mandatory deliverable, see Rule #1)
 - `CLAUDE.md` – this file
+- `services/*/CLAUDE.md` – per-service role, packages, boundaries and test setup; read before changing that service
+- `README.md` – how to build, test and run the services with Gradle; update when commands, ports or env variables change
 - Code (once implemented): `services/`, `commons/`, `gradle/build-logic/`, `admin-ui/`, `docker/` – see *Engineering conventions* below
 
 ## Working rules
@@ -109,5 +112,10 @@ docker compose -f docker-compose.infra.yml up -d       # from docker/: infra onl
 
 - Kotlin: JVM 17 toolchain, warnings are errors, `-Xjsr305=strict`. Java (if added): toolchain 17, `-Werror` on main, Checkstyle + PMD.
 - Blocking calls (`JavaMailSender`, bcrypt) run on `Schedulers.boundedElastic()`, never on the Netty event loop.
-- Channel adapters stay broker-agnostic (ADR-008); only `messaging` packages depend on Spring AMQP (ArchUnit).
+- Packages per service (ADR-012): `business/<component>/{boundary, control, entity}` for business logic, `integration/{mongodb, rabbitmq, security, …}` for technical code. `integration` depends on `business`, never the other way.
+  - `boundary`: controllers + request/response DTOs. `control`: services + ports (interfaces). `entity`: plain Kotlin, no Spring Data/Mongo annotations.
+  - Mongo mapping (`*Document`, indexes, queries) and `Mongo*Repository` implementing the port live in `integration/mongodb/<component>`.
+- Channel adapters stay broker-agnostic (ADR-008); only `integration.rabbitmq` depends on Spring AMQP (ArchUnit).
 - Test names start with the AC ID, e.g. ``fun `AC-21_1 re-poll does not create a second delivery`()``.
+- Max line length 160 (detekt and Checkstyle configs in `gradle/build-logic/codestyle`).
+- Spring configuration goes in `application.properties` (and `application-<profile>.properties`), not YAML.

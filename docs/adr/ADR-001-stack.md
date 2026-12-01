@@ -32,7 +32,7 @@ The user then asked for a **multi-microservice project** with the functionality 
 | Messaging | **RabbitMQ** via Spring AMQP, wrapped in `commons/rabbit-reactive` (ADR-010, D-13) |
 | Future workflows | **Temporal** – not in the POC (ADR-011) |
 | Build / dependency management | **Gradle** (Kotlin DSL) multi-module build, always run through `./gradlew`; version catalog + `java-platform` BOM + convention plugins in `gradle/build-logic` |
-| Code style | detekt (Kotlin); Checkstyle + PMD (Java). Config files are generated later into `gradle/build-logic/codestyle` |
+| Code style | detekt (Kotlin); Checkstyle + PMD (Java). Configs in `gradle/build-logic/codestyle`: detekt 1.23.8 default config, PMD quickstart ruleset, Checkstyle placeholder. **Max line length 160** (detekt `MaxLineLength`, Checkstyle `LineLength`) |
 | Packaging | **Docker**: `docker/docker-compose.infra.yml` (infra only), `docker/docker-compose.yml` (infra + services + admin UI) |
 | Observability | `commons/observability` (Micrometer, Actuator); Prometheus + Grafana in `docker/` |
 | Admin UI | **React + Vite + TypeScript**, served by nginx (built by npm, not Gradle) |
@@ -77,7 +77,7 @@ gradle/build-logic/
   settings-plugins/              settings plugins (repositories, catalog wiring)
   platform/                      java-platform BOM
   plugins/                       convention plugins (prep.*), logic in src/main/kotlin
-  codestyle/                     detekt / Checkstyle / PMD configs (generated later)
+  codestyle/                     detekt.yml (detekt default), pmd.xml (PMD quickstart), checkstyle.xml (placeholder)
 commons/
   mongo-reactive/                reactive Mongo config, base repositories, index setup
   mongo-test-support/            embedded Mongo fixtures for tests

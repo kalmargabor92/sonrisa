@@ -291,3 +291,271 @@ Entry format:
 
 **User corrections:**
 - None.
+
+---
+
+## 11. Walking skeleton request (interrupted)
+**Date:** 2026-12-01
+**User Input:**
+> Here is the 8 step for implementation slices. Write the walking skeleton with 1 source, normalization, match a hardcoded rule, then write out to console, dont forget the tests. Find every ADR in adr dir
+
+**Output:**
+- None. The first tool call (git status + grep for "slice" in docs + local toolchain check) was rejected and the user interrupted the request.
+
+**Decisions:**
+- None (no work done). Noted that the "8 steps" list mentioned in the prompt wasn't attached.
+
+**User corrections:**
+- The user interrupted and replaced this request with entry 12 (Gradle architecture + one endpoint per application first).
+
+---
+
+## 12. First implementation: Gradle architecture + one endpoint per app (interrupted)
+**Date:** 2026-12-01
+**User Input:**
+> Start the first implementation by creating the gradle architecture and create one endpoint with service and database layer per application if needed.
+
+**Output:**
+- Checked local state: docs committed by the user as `769ca7a`; JDK 17 (Homebrew) and JDK 21 (Temurin) installed; Gradle 8.14.3 distribution in the wrapper cache.
+- Read US-08, US-22, US-26, US-27, data model (§4), API surface (§8) and ADR-005 to pick the endpoints.
+
+**Decisions:**
+- See entry 13 (same prompt, resumed).
+
+**User corrections:**
+- The user rejected a `curl` to services.gradle.org (fetching the wrapper checksum) and re-sent the prompt → no network fetch for the checksum; versions chosen from the local Gradle cache instead.
+
+---
+
+## 13. First implementation: Gradle architecture + one endpoint per app
+**Date:** 2026-12-01
+**User Input:**
+> Start the first implementation by creating the gradle architecture and create one endpoint with service and database layer per application if needed.
+
+**Output:**
+- **Build logic** (`gradle/build-logic/`):
+  - `versions/libs.versions.toml`: versions, libraries, bundles and plugins, each sorted alphabetically; `springBoot` strictly
+  - `settings-plugins` with `prep.settings`: repositories, `FAIL_ON_PROJECT_REPOS`, catalog
+  - `platform`: a separate included build, `java-platform` importing the Kotlin and Spring Boot BOMs plus constraints for flapdoodle and kotest
+  - `plugins`: all 11 `prep.*` convention plugins from ADR-001, with their logic in Kotlin classes (`Catalog.kt`, `Platform.kt`, `ReproducibleArchives.kt`, `EmbeddedMongoArguments.kt`, `Codestyle.kt`)
+  - `codestyle/`: placeholder `detekt.yml`, `checkstyle.xml` and `pmd.xml`
+- **Root:** `settings.gradle.kts` (platform via `includeBuild` + `dependencySubstitution`), `gradle.properties` (parallel, build cache, configuration cache, `embedded.mongodb.version=7.0.14`, `embedded.mongodb.port=0`), Gradle/Kotlin entries appended to `.gitignore` plus `!gradle/wrapper/gradle-wrapper.jar`.
+- **AI self-correction:** first overwrote the existing `.gitignore` without reading it; restored it with `git checkout` and appended instead. Its `*.jar` rule would have hidden the wrapper jar, hence the exception.
+- **Commons:**
+  - `commons/web`: `PageQuery` (default 50, max 100, 400 on invalid values) and `PageResponse`
+  - `commons/mongo-reactive`: `ReactiveMongoOperations.findPage`
+  - `commons/mongo-test-support`: `@EmbeddedMongo`, which starts one flapdoodle mongod per test JVM
+- **alerting-service:** `GET /api/admin/events` (US-26).
+  - Layers: `AdminEventController` → `EventQueryService` → `EventRepository` → `Event` (`events` collection, unique `(source, externalId)`)
+  - Filters: category, source; paging
+- **notification-service:** `GET /api/admin/deliveries` (US-27).
+  - Layers: `AdminDeliveryController` → `DeliveryQueryService` → `DeliveryRepository` → `Delivery` (`deliveries` collection, unique `(eventId, ruleId, channelConfigId)`)
+  - Filters: status, channelType; paging
+- **Tests:**
+  - unit: `PageQueryTest` (AC-26_1 + validation), `EventFilterTest` (AC-26_2), `DeliveryFilterTest` (AC-27_2)
+  - component (embedded Mongo): `AdminEventsComponentTest` (AC-26_1, AC-26_2, 400s), `EventRepositoryComponentTest` (AC-15_1 unique index), `AdminDeliveriesComponentTest` (AC-27_1, AC-27_2, 400), `DeliveryRepositoryComponentTest` (AC-21_1 unique index)
+- `docker/docker-compose.infra.yml`: mongo 7.0, rabbitmq 4.1-management, mailpit.
+- **Not run / not verified:** wrapper generation failed in the sandbox ("Could not initialize native services": Gradle can't write `~/.gradle`), and running it outside the sandbox was denied. So `gradlew`, `gradlew.bat` and `gradle/wrapper/` are **missing**, and **nothing has been compiled or tested yet**.
+
+**Decisions:**
+- **Endpoints:** read-only admin lists (US-26 events, US-27 deliveries) instead of `POST /api/rules`. They need no users, channels or auth, so they exercise controller → service → repository → Mongo without deciding D-16 or ADR-005 early. Both are **unsecured** until the auth slice (ADR-005); this is commented in the controllers.
+- **Versions taken from the local Gradle cache** (the user rejected the network fetch), which also keeps the stack mutually compatible:
+  - Spring Boot 3.5.16; Boot 4 was rejected for now (needs Kotlin 2.2 and Jackson 3)
+  - Kotlin 2.0.21 = Gradle 8.14.3's embedded Kotlin and the version detekt 1.23.8 is built against
+  - Gradle 8.14.3 rather than the cached 9.2.1: KGP 2.0 isn't validated on Gradle 9
+- **Platform is its own included build** under `gradle/build-logic/platform`, not a project of build-logic. That way `pluginManagement.includeBuild("gradle/build-logic")` and the platform's `includeBuild` + `dependencySubstitution` don't include the same build twice.
+- **Platform is added only to `implementation`, `compileOnly` and `annotationProcessor`.** Test and componentTest configurations extend `implementation`, and the `detekt` configuration stays untouched, so the BOMs can't override detekt's Kotlin compiler.
+- **Embedded Mongo via flapdoodle core plus our own `commons/mongo-test-support`**, not `flapdoodle.embed.mongo.spring3x`. The spring3x module doesn't support `spring.data.mongodb.uri`, and `MONGODB_URI` (03 §9) is kept.
+- Plugin versions are declared once in `[plugins]`, and build-logic depends on their marker coordinates (`asDependency()`), so no second version entry is needed.
+- `commons/rabbit-reactive` and `commons/observability` aren't created yet (nothing uses them); they come with the dispatch and observability slices. Prometheus and Grafana are left out of the infra compose for the same reason.
+- `DeliveryResponse` has no event title (AC-27.1 asks for it): the title lives in alerting-service. It's left open under D-16 and not decided silently.
+- Page size max 100 is the AI's choice; the requirements only fix the default of 50.
+- `detekt.yml` excludes `**/componentTest/**` from FunctionNaming and MagicNumber, because the defaults only exclude `**/test/**`.
+- Wrapper sha256 `bd711022…3531` for gradle-8.14.3-bin is written from the AI's memory *(verify)*; it wasn't fetched.
+- No commit made (not requested).
+
+**User corrections:**
+- The user narrowed the first slice from the walking skeleton (entry 11) to the Gradle architecture plus one endpoint per application.
+- The user rejected the network fetch of the wrapper checksum → versions taken from the local cache.
+
+---
+
+## 14. application.properties instead of YAML
+**Date:** 2026-12-01
+**User Input:**
+> Use application.propertis instead of yml
+
+**Output:**
+- `services/alerting-service` and `services/notification-service`: `src/main/resources/application.yml` replaced by `application.properties`, with the same keys and values (name, `MONGODB_URI` with per-service default DB, auto index creation, port 8080/8081, health endpoint).
+- `docs/03-architecture.md` §5 "One config entry" example: YAML block → `alerting.channels.console.enabled=true` in notification-service's `application.properties`.
+- `docs/adr/ADR-008-channel-adapter-contract.md`: "one YAML entry" → "one `application.properties` entry".
+- `CLAUDE.md` code rules: new line "Spring configuration goes in `application.properties`, not YAML".
+- Check: grep for `yml`/`yaml` across services, commons and docs. Only `docker-compose*.yml` and detekt's `detekt.yml` remain (those formats are fixed by their tools).
+
+**Decisions:**
+- Interpreted the request as covering Spring application config only. Docker Compose and detekt configs stay YAML, because those tools require it.
+- Added the rule to CLAUDE.md so later slices (profiles, channel config) don't reintroduce YAML.
+- Still not compiled (Gradle blocked in the sandbox, see entry 13).
+
+**User corrections:**
+- The user overrode the YAML config format chosen in entry 13 → `application.properties`.
+
+---
+
+## 15. Ticket coverage report
+**Date:** 2026-12-01
+**User Input:**
+> Update the tickets or create a report which tickets are covered with the implementation
+
+**Output:**
+- New `docs/04-implementation-status.md`, with these parts:
+  - build-status warning
+  - summary per status
+  - per-AC table for the touched stories (US-15, US-21, US-22, US-26, US-27): implementation, test class › test name, and gap
+  - not-started stories grouped by planned slice
+  - NFR status
+  - enablers (Gradle, commons, codestyle, compose, ArchUnit)
+- `CLAUDE.md` repository layout: added the report, with "update after every slice".
+- Check: every AC test name cited in the report was grepped in `services/` and `commons/` (`AC-15_1`, `AC-21_1`, `AC-26_1` ×2, `AC-26_2` ×2, `AC-27_1`, `AC-27_2` ×2); all exist.
+
+**Decisions:**
+- **Report instead of editing the tickets:** `02-requirements.md` is the requirements baseline (PO answers live there), so status is tracked in a separate file and the stories stay unchanged.
+- **Granularity is the AC, not the story:** only AC-26.1 and AC-26.2 are fully covered. Every touched story is 🟡, because a story is only ✅ when all its ACs are.
+- **Honest status:** ✅ means "implemented + test written". The report says at the top that nothing has been compiled or run yet (entry 13).
+- Listed the gaps explicitly: AC-27.1 event title (D-16), AC-27.2 time range, AC-22.1 model only with no test, and admin endpoints open until US-02.
+- "Planned slice" names are indicative; the 8-step slice list from entry 11 was never received.
+
+**User corrections:**
+- Seen while writing the report: the user generated and staged the Gradle wrapper (`gradlew`, `gradlew.bat`, `gradle/wrapper/`). Its `distributionUrl` is the Swisscom Artifactory `gradle-8.14.3-all.zip` without `distributionSha256Sum`. This differs from ADR-001 (`-bin` distribution + sha256). The file was left unchanged (user's edit); the conflict is flagged in the report and to the user.
+
+---
+
+## 16. Code style: max line length 160, default PMD and detekt configs
+**Date:** 2026-12-01
+**User Input:**
+> Update codeStyle for max line length to 160. Create a default pmd and detekt files
+
+**Output:**
+- `gradle/build-logic/codestyle/detekt.yml`: replaced the placeholder with the **full detekt 1.23.8 default config**. It was extracted from `default-detekt-config.yml` in the cached `detekt-core-1.23.8.jar`, the same file `detektGenerateConfig` writes. Project changes:
+  - `style.MaxLineLength.maxLineLength: 160`
+  - `'**/componentTest/**'` added to all 15 exclude lists that contain `'**/test/**'`
+- `gradle/build-logic/codestyle/pmd.xml`: default ruleset = PMD's `rulesets/java/quickstart.xml`.
+- `gradle/build-logic/codestyle/checkstyle.xml`: `LineLength` max 160 (package/import lines ignored).
+- `AlertingServiceApplication.kt`, `NotificationServiceApplication.kt`: `@Suppress("SpreadOperator")` on `main`.
+- Docs:
+  - `ADR-001`: code style row and repo tree, incl. line length 160
+  - `CLAUDE.md` code rules: "Max line length 160"
+  - `04-implementation-status.md`: codestyle row
+- Checks run:
+  - diffed the new `detekt.yml` against detekt's default: exactly 16 changed lines (15 exclude lists + `maxLineLength`)
+  - longest line in our sources is 121 characters
+  - read the detekt reports from the user's local run
+
+**Decisions:**
+- **Detekt default taken from the jar instead of written by hand:** it's guaranteed to match the detekt version in the catalog, with no network and no Gradle run needed. `buildUponDefaultConfig = true` stays, so rules added in later detekt versions still get defaults.
+- **componentTest excludes merged into the default file:** the earlier small override is replaced, because a full config would otherwise still flag backtick test names and magic numbers in `src/componentTest`.
+- **PMD "default" = quickstart:** PMD has no single built-in default ruleset, and quickstart is PMD's recommended starting point (available in 6.x and 7.x). PMD has no line-length rule, so the 160 limit for Java is enforced by Checkstyle. The PMD tool version isn't pinned yet (Gradle default); pin it in the catalog when the first Java module is added.
+- **SpreadOperator suppressed, not rewritten:** the user's detekt run reported it in both `main(*args)`. It's the standard Boot entry point and runs once, so a suppression with a reason is clearer than a workaround. The other findings (2 × MaxLineLength at 121 characters) are fixed by the new limit.
+- Checkstyle stays a placeholder (only LineLength, UnusedImports, AvoidStarImport). The user asked for default PMD and detekt only.
+
+**User corrections:**
+- The user ran Gradle locally: `build/` folders and detekt reports exist. Findings: SpreadOperator ×2, MaxLineLength ×2 (121 > 120) → limit raised to 160 per this prompt, SpreadOperator suppressed.
+- The user changed both `main` functions from `runApplication<…>(*args)` to `SpringApplication.run(…::class.java, *args)`. Kept as is.
+
+---
+
+## 17. README: run the services with Gradle
+**Date:** 2026-12-01
+**User Input:**
+> Create a README.MD how to run the services with gradle
+
+**Output:**
+- New `README.md` with these sections:
+  - overview, plus a services table (port, Gradle path, current endpoint)
+  - prerequisites: JDK 17, Docker, no local Gradle
+  - 1 build and test (`check`, `test`, `componentTest`, `detekt` per module; embedded MongoDB notes)
+  - 2 infra (`docker compose -f docker-compose.infra.yml` from `docker/`)
+  - 3 `bootRun` per service with `MONGODB_URI` override and `curl` examples
+  - 4 `bootJar` + `java -jar`
+  - configuration overrides
+  - troubleshooting table
+- `CLAUDE.md` repository layout: README entry with "update when commands, ports or env variables change".
+- Checked against the code: ports 8080/8081 and `MONGODB_URI` defaults from both `application.properties`; module paths from `settings.gradle.kts`; compose file in `docker/`; jar name `<module>.jar` because no project version is set.
+
+**Decisions:**
+- Named the file `README.md` (the conventional casing GitHub renders), not `README.MD`.
+- Commands follow the CLAUDE.md conventions: always `./gradlew`, `:services:<name>` paths, the infra compose file run from `docker/`.
+- **Warned explicitly** that the admin endpoints are unsecured and the lists stay empty until ingestion and dispatch exist, so a reader doesn't expect more than slice 1 delivers.
+- Troubleshooting includes the internal Artifactory `distributionUrl` in the user's wrapper and its public fallback, because the build fails outside that network.
+- Nothing was run to verify the commands (Gradle can't run in the agent sandbox); they follow the build files as written.
+
+**User corrections:**
+- Seen while preparing the README: the user committed slice 1 as `f758e0e JIRA-4 Skeleton impl, gradle added`. They changed `libs.versions.toml` `kotlin` from `2.0.21` to `{ strictly = "2.1.20" }` (uncommitted), and earlier changed `runApplication` to `SpringApplication.run`. Kept as is. Note: detekt 1.23.8 is built against Kotlin 2.0.21; if `./gradlew detekt` complains about the Kotlin version, the `detekt` configuration has to keep 2.0.21 (it doesn't get the platform, entry 13).
+
+---
+
+---
+
+## 19. CLAUDE.md per service
+**Date:** 2026-12-01
+**User Input:**
+> Create a CLAUDE.md for each service
+
+**Output:**
+- `services/alerting-service/CLAUDE.md` and `services/notification-service/CLAUDE.md`, each with:
+  - role
+  - facts table (Gradle path, main class, port, database, config)
+  - package table from `03-architecture.md` §3 with the current status
+  - service-specific rules
+  - test source sets with examples, and the module commands
+- Root `CLAUDE.md` layout: added the line for `services/*/CLAUDE.md`.
+
+**Decisions:**
+- Service files only hold what's specific to the service. They point to the root `CLAUDE.md` and ADR-001 for everything else, and state that those win on conflict, so the conventions aren't duplicated and can't drift.
+- All content comes from existing docs and code: ADR-001, ADR-005, ADR-008, ADR-010, 03 §2/§3, `04-implementation-status.md`, the `build.gradle.kts` and `application.properties` files. No new requirements.
+- D-16 (cross-service data) is written as "open, raise it, don't decide in code" in both files, so an agent doesn't quietly add cross-database reads.
+- AI self-correction: the first draft of the notification rules said secrets must be masked "in logs and admin responses". US-31 (Should) only covers admin and API responses, so I reworded it to match.
+- The channel config prefix stays `alerting.channels.<type>.enabled` as in ADR-008 / 03 §5, even though the adapters now live in notification-service. I didn't rename it without a decision.
+
+**User corrections:**
+- None
+
+---
+
+## 20. Package structure: business (boundary/control/entity) + integration
+**Date:** 2026-12-01
+**User Input:**
+> create a different directory structure for apps. create business and put all the business logic there, and create integration there could be go mongodb specific things. so in business there should be move the boundary control and response entity, and into integration there should be later security, rabbitmq, mongodb. APply all the applications
+
+**Output:**
+- **alerting-service:** replaced `event/` and `admin/` with:
+  - `business/event/boundary`: `AdminEventController`, `EventResponse` (now its own file)
+  - `business/event/control`: `EventQueryService`, and `EventRepository`, now an interface (port)
+  - `business/event/entity`: `Event`, `EventCategory`, `EventFilter`, with no annotations
+  - `integration/mongodb/event`: `EventDocument` (`@Document` and indexes, mapping), `MongoEventRepository`, and `EventFilter.toQuery()` as an internal extension
+- **notification-service:** the same layout for `delivery`: `Delivery*` entity, `DeliveryRepository` port, `DeliveryDocument`, `MongoDeliveryRepository`, and `AdminDeliveryController` + `DeliveryResponse` in the boundary.
+- **Tests moved into the package of the class under test and renamed:**
+  - `EventFilterQueryTest`, `DeliveryFilterQueryTest`
+  - `MongoEventRepositoryComponentTest`, `MongoDeliveryRepositoryComponentTest`
+  - the admin component tests went to `business.*.boundary`
+  - seeding now goes through the port (`repository.insert`) instead of `mongo.insertAll` on the entity; cleanup uses the `*Document` class. AC IDs and assertions are unchanged.
+- **Docs:**
+  - new `docs/adr/ADR-012-package-structure.md`
+  - `03-architecture.md` §3: package tree and ArchUnit rules rewritten; §13 index entry added
+  - `04-implementation-status.md`: class and test names, new enabler row
+  - root `CLAUDE.md`: code rules
+  - both `services/*/CLAUDE.md`: package tables, rules, tests
+- **Checks:** no line over 160 characters (awk). Not compiled by the agent (Gradle can't run in the sandbox).
+
+**Decisions:**
+- Read "boundary control and response entity" as the BCE pattern: boundary = controllers + response DTOs, control = services, entity = domain classes. Packages are per component inside `business` (`business/event/{boundary,control,entity}`) so the code stays grouped by feature.
+- Entities are plain Kotlin and a separate `*Document` class carries the MongoDB annotations. The user said Mongo-specific things belong in `integration`, and `@Document` with the unique indexes is Mongo-specific. Rejected: keeping the annotations on the entity (fewer classes, but Mongo code in `business`).
+- Control declares a repository interface (port) and integration implements it. Rejected: control using the Mongo class directly, which would make `business` depend on `integration` and leave the dependency rule uncheckable.
+- AI proposals beyond the prompt, marked "proposed" in ADR-012 §5 so the user can override them:
+  - The channel contract sits in `business/channel`, and the concrete email/Slack/console adapters in `integration/channel/<type>`.
+  - Source adapters follow the same split.
+- `DuplicateKeyException` is still named in the port's KDoc. It is Spring's generic DAO exception, not a Mongo type.
+- ADR-012 status is Accepted because the user gave the structure; only §5 is AI-proposed.
+
+**User corrections:**
+- The user overrode the slice-1 package-by-feature layout (`event/`, `delivery/`, `admin/`, planned `messaging/`) → replaced by `business` / `integration` in both services and all docs.

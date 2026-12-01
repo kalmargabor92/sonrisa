@@ -14,7 +14,7 @@ The brief requires "flexible enough that we can add more channels later". The PO
 3. **`DeliveryResult` is a sealed type:** `Sent`, `TemporaryFailure(reason, retryAfter?)`, `PermanentFailure(reason)`. Adapters classify errors; the shared dispatcher decides about retries (AC-07.5). `send` never throws.
 4. **`type` is a string**, and adapters are discovered as Spring beans by `ChannelRegistry`. There's no central enum or `when` to edit. Unknown type → "unsupported channel type" (AC-07.7).
 5. Activation per adapter through a config property (`alerting.channels.<type>.enabled`, `@ConditionalOnProperty`). Email and Slack are on by default.
-6. **Proof:** a `ConsoleChannelAdapter` (log only), enabled by one YAML entry. It's used in the dev profile and in the e2e test (AC-07.2). An ArchUnit test checks that core packages don't depend on concrete adapters (AC-07.1).
+6. **Proof:** a `ConsoleChannelAdapter` (log only), enabled by one `application.properties` entry. It's used in the dev profile and in the e2e test (AC-07.2). An ArchUnit test checks that core packages don't depend on concrete adapters (AC-07.1).
 7. One message per `send` call (not `send(events)` in bulk), so status, retry and logging stay per delivery.
 8. **Broker-agnostic:** adapters know nothing about RabbitMQ. The messaging layer declares one queue per registered `type` (`deliveries.<type>`) from `ChannelRegistry`, so a new adapter gets its queue automatically and the "one class + one config entry" rule still holds (ADR-010). The same contract maps onto Temporal activities later (ADR-011).
 9. The interface doesn't assume a user. A future system output (Kafka, BL-04) can use a `Recipient` for a system target; the POC only creates per-user deliveries (AC-07.6, I-11).

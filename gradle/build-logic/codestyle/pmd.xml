@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+  PMD default ruleset: PMD's own "quickstart" ruleset (recommended starting point, shipped with PMD 6.x and 7.x).
+  Max line length (160) is enforced by Checkstyle, because PMD has no line-length rule.
+  To tune: add <exclude name="..."/> inside the reference, or reference single rules from category/java/*.xml.
+-->
+<ruleset name="prep-default"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>Project default PMD rules (PMD quickstart)</description>
+
+    <rule ref="rulesets/java/quickstart.xml"/>
+</ruleset>

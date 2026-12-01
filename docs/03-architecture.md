@@ -65,32 +65,39 @@ Inside the process, Reactor is used *within* a stage (concurrent HTTP calls, non
 
 ## 3. Module / package layout
 
-One Gradle multi-module build with two Spring Boot WebFlux applications. The full repository structure, `commons/*` modules and build conventions are in ADR-001. Package split per service:
+One Gradle multi-module build with two Spring Boot WebFlux applications. The full repository structure, `commons/*` modules and build conventions are in ADR-001. Inside each service, packages follow ADR-012: `business/<component>/{boundary, control, entity}` for business logic, `integration/{mongodb, rabbitmq, security, …}` for technical code.
 
 ```
-services/alerting-service/     Kotlin
-  source/                      SourceAdapter interface, usgs/, gdacs/, rss/, market/, simulator/
-  event/                       Event, Normalizer, EventRepository, SourceState
-  rule/                        AlertRule, conditions, RuleMatcher, cooldown
-  delivery/                    Match, delivery request creation (outbox)
-  messaging/                   OutboxRelay, StaleDeliverySweeper (publisher side)
-  user/                        User, registration, ChannelConfig, unsubscribe
-  admin/                       read-only admin endpoints + operational actions
-  security/                    Spring Security config, admin seeding (ADR-005)
-services/notification-service/ Kotlin
-  delivery/                    Delivery, DeliveryService (claim, apply result), retry policy, delivery log
-  messaging/                   RabbitMQ topology (from ChannelRegistry), DeliveryConsumer, RetryRouter
-  channel/                     ChannelAdapter, ChannelRegistry, OutboundMessage, DeliveryResult
-    email/  slack/  console/   one package per adapter – the only place that knows a channel type
-admin-ui/                      React + Vite + TypeScript SPA (ADR-001)
-docker/docker-compose.yml      infra + both services + admin-ui (nginx)
+services/alerting-service/       com.sonrisa.alerting
+  business/
+    event/                       boundary: AdminEventController, EventResponse · control: EventQueryService, EventRepository (port), Normalizer · entity: Event, EventCategory, EventFilter
+    source/                      control: SourceAdapter (port), polling · entity: SourceState
+    rule/                        boundary: rule API · control: RuleMatcher, cooldown · entity: AlertRule, conditions
+    delivery/                    control: match, delivery request creation (outbox) · entity: Match, outbox entry
+    user/                        boundary: registration, unsubscribe · control · entity: User, ChannelConfig
+  integration/
+    mongodb/<component>/         *Document (@Document, indexes) + Mongo*Repository implementing the port
+    source/                      usgs/, gdacs/, rss/, market/, simulator/ (SourceAdapter implementations)
+    rabbitmq/                    OutboxRelay, StaleDeliverySweeper (publisher side)
+    security/                    Spring Security config, admin seeding (ADR-005)
+services/notification-service/   com.sonrisa.notification
+  business/
+    delivery/                    boundary: AdminDeliveryController, DeliveryResponse · control: DeliveryQueryService, DeliveryService (claim, apply result), retry policy, DeliveryRepository (port) · entity: Delivery, DeliveryStatus, DeliveryFilter
+    channel/                     control: ChannelAdapter, ChannelRegistry · entity: OutboundMessage, DeliveryResult
+  integration/
+    mongodb/<component>/         *Document + Mongo*Repository
+    rabbitmq/                    topology (from ChannelRegistry), DeliveryConsumer, RetryRouter
+    channel/                     email/, slack/, console/ – one package per adapter, the only place that knows a channel type
+admin-ui/                        React + Vite + TypeScript SPA (ADR-001)
+docker/docker-compose.yml        infra + both services + admin-ui (nginx)
 ```
 
 Which service owns which data across the boundary (channel settings, delivery log for the admin view) is open: D-16.
 
 Rules enforced by an architecture test (ArchUnit):
-- `rule`, `delivery`, `event` and `source` must not depend on `channel.email`, `channel.slack` or `channel.console`. This makes AC-07.1 checkable automatically, not just a convention.
-- Only `messaging` may depend on Spring AMQP. `channel` and `delivery` stay broker-agnostic, so the later move to Temporal (ADR-011) doesn't touch adapters.
+- `business..` must not depend on `integration..`, Spring Data or the Mongo driver (ADR-012).
+- `business..` must not depend on `integration.channel.email|slack|console`. This makes AC-07.1 checkable automatically, not just a convention.
+- Only `integration.rabbitmq` may depend on Spring AMQP. `business.channel` and `business.delivery` stay broker-agnostic, so the later move to Temporal (ADR-011) doesn't touch adapters.
 
 ## 4. Data model
 
@@ -212,13 +219,10 @@ class ConsoleChannelAdapter : ChannelAdapter {
 }
 ```
 
-**2. One config entry** (`application.yml`):
+**2. One config entry** (`application.properties` of notification-service):
 
-```yaml
-alerting:
-  channels:
-    console:
-      enabled: true
+```properties
+alerting.channels.console.enabled=true
 ```
 
 Nothing else changes. Spring injects the new bean into `ChannelRegistry`; the messaging topology declares `deliveries.console` and binds it with routing key `CONSOLE` automatically; `POST /api/channels` accepts `type: "CONSOLE"`; and the consumers, retry and delivery log handle it like any other channel. The console adapter also runs in the e2e test for AC-07.2, and in the dev profile, where it gives a no-setup demo channel. A `WEBHOOK` adapter (BL-05) would be the same amount of work, plus an HTTP call and host validation.
@@ -452,5 +456,6 @@ Test names start with the AC ID, e.g. ``fun `AC-21_1 re-poll does not create a s
 | [ADR-009](adr/ADR-009-market-movement-detection.md) | Market movement detection | Proposed |
 | [ADR-010](adr/ADR-010-rabbitmq-dispatch.md) | Dispatch via RabbitMQ (producer → queue → consumer) | Accepted |
 | [ADR-011](adr/ADR-011-temporal-future.md) | Temporal for durable delivery workflows | Proposed (future) |
+| [ADR-012](adr/ADR-012-package-structure.md) | Package structure: `business` (boundary / control / entity) and `integration` | Accepted |
 
 *Accepted* = the user gave the direction, and the ADR records the rationale. *Proposed* = added by the AI and waiting for user review.
