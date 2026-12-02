@@ -53,6 +53,8 @@ The evaluation is about the **process**, not the code: how the AI was directed, 
 - `docs/03-architecture.md` – pipeline, data model, channel adapter contract, flows, deviations (§12)
 - `docs/adr/ADR-xxx-*.md` – one ADR per major decision (index in `03-architecture.md` §13)
 - `docs/04-implementation-status.md` – which stories/ACs the code covers, with test names; update after every slice
+- `docs/05-code-review.md` – review format, findings with IDs (H-1, M-5, …), cut items
+- `docs/06-developer-notes.md` – review status, effort to production, DevOps/deployment gaps
 - `PROMPTS.md` – full prompt history (mandatory deliverable, see Rule #1)
 - `CLAUDE.md` – this file
 - `services/*/CLAUDE.md` – per-service role, packages, boundaries and test setup; read before changing that service

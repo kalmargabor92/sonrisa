@@ -12,7 +12,9 @@ POC scope: email is the only real channel. **Slack is a TODO, skipped due to tok
 
 Flow: simulator event → matcher → outbox (`delivery_requests`) → RabbitMQ `alerting.deliveries` → notification-service → email (Mailpit) → delivery log.
 
-Design docs: `docs/` (requirements, architecture, ADRs). Build conventions: `docs/adr/ADR-001-stack.md`. What's implemented: `docs/04-implementation-status.md`.
+> ⚠️ **Not reviewed by a developer and not production-ready** (24h time cap). Read `docs/06-developer-notes.md` first: open review findings, effort to production (≥ 1 week), missing DevOps/deployment.
+
+Design docs: `docs/` (requirements, architecture, ADRs, code review `05`, developer notes `06`). Build conventions: `docs/adr/ADR-001-stack.md`. What's implemented: `docs/04-implementation-status.md`.
 
 ## Prerequisites
 

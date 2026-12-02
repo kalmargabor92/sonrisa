@@ -5,6 +5,8 @@ Which user stories (tickets in `02-requirements.md`) and NFRs the code covers. U
 - **Slices:** 1 – Gradle architecture + one endpoint per application (`PROMPTS.md` entry 13); 2 – rules and data model: users, persistence, real matcher (`PROMPTS.md` entry 21); 3/4 – email delivery end to end + admin view (`PROMPTS.md` entry 22)
 - **Build status:** ⚠️ **slices 3/4 not compiled, tests not run yet.** Gradle couldn't run in the agent sandbox, and `npm install` wasn't run for `admin-ui`. Everything below marked ✅ means "implemented and covered by a written test", not "verified green". Tests named `*Rabbit*`/`OutboxRelay*`/`DeliveryFlow*` need Docker (Testcontainers) and are skipped without it.
 
+- **Review status:** no human developer review yet (24h cap); AI review findings in `05-code-review.md`, production gaps and DevOps in `06-developer-notes.md`
+
 Legend: ✅ covered · 🟡 partly covered · ⬜ not started · ⏭ skipped / cut (user decision)
 
 ## Summary

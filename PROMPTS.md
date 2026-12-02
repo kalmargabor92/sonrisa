@@ -688,3 +688,53 @@ Entry format:
 
 **User corrections:**
 - None
+
+---
+
+## 24. Code review: bugs, security, performance, structure, cut items
+**Date:** 2026-12-02
+**User Input:**
+> Collect everything which is not implemented and Cutted related to docs. Run code review for potentional bugs and highlight any security concerns. Check what could be optimized or open for improvements. Performance related memory consumption, and recommend best programming practices for organization and structure. Explain clearly straigt-to-point manner the decisions you made, suitable for developers. Prefer an code review design, and give me an example format what is the best for code review.
+
+**Output:**
+- New `docs/05-code-review.md`: §1 review format (fields, severity scale, example finding), §2 findings (bugs, security, performance/memory, config/structure/tests) with ID, `path:line`, scenario, fix and verification status, §3 not-implemented/cut items from the docs + doc inconsistencies, §4 structure recommendations, §5 review decisions
+- Ran three read-only reviewer agents in parallel (alerting-service; notification-service + commons + admin-ui; production/config). Two stopped on an API error and were restarted on another model
+- Re-checked findings against the code (`MatchService`, both `application.properties`, both `SecurityConfiguration`, `DeliveryService`, `EmailFormatter`/`EmailChannelAdapter`, admin-ui `views.tsx`, `tsconfig.json`, `03-architecture.md` §12 statuses, `02-requirements.md` §12/§13)
+- No code changes; nothing compiled or run
+
+**Decisions:**
+- Findings documented, not fixed: the user asked for a review; fixing is a separate step. Suggested fix order: H-1, H-2, M-5, M-6, M-2, L-4, tests
+- H-1 (match stuck `PENDING` after a transient error → alert silently lost) rated High and wider than D-18, which covered only crashes
+- AI-reviewer fix for H-1 corrected: per-rule `onErrorResume` alone would still mark the event `DONE`; real fix is "insert or get" + continue while `PENDING`
+- Two reviewer "Blockers" (localhost `public-base-url`, RabbitMQ guest/guest) downgraded to Low: Spring relaxed binding already maps the env variables, and README documents `ALERTING_PUBLIC_BASE_URL`; the remaining gap is docs
+- Resend race downgraded Medium → Low (409 is correct at call time); detekt `ReturnCount` finding on `validate()` rejected (`when` expression, no returns)
+- Own additions not raised by reviewers: bcrypt cost on every Basic-auth request (M-7), no brute-force protection (M-3), Basic auth needs TLS (M-4), user enumeration timing (L-5)
+- Doc inconsistencies recorded instead of silently fixed: D-7 vs D-22, D-1/D-2/D-10/D-13 still "Proposed", I-1–I-12 unconfirmed
+
+**User corrections:**
+- None
+
+---
+
+## 25. Developer notes: missing review, effort to production, DevOps
+**Date:** 2026-12-02
+**User Input:**
+> Add developer notes. This code should be reviewed by the developer which is missing because of the short 24h time cap. The full implementation requires more time and money to finish, approx 1 full week minimum, to be able to make this whole small project PROD ready. Also there is nothing about the DevOps part: how to deploy the application into different environments.
+
+**Output:**
+- New `docs/06-developer-notes.md`:
+  - §1 status: AI-generated code, no human review (24h cap), not compiled; first tasks for a developer
+  - §2 effort: ≥ 1 week (user estimate) with a per-day split; cut features listed as extra effort
+  - §3 DevOps gaps: missing pieces table, configuration matrix per environment, deployment order and rollback
+- Pointers added in `README.md` (warning above the design docs line), `CLAUDE.md` repository layout (`05`, `06` docs) and `docs/04-implementation-status.md` (review status line)
+- Checked the repo for deployment assets: only `docker/docker-compose.infra.yml`; no Dockerfile, `bootBuildImage` config, full compose file or CI pipeline
+
+**Decisions:**
+- The "≥ 1 week" estimate is recorded as the user's; the per-day split is marked as an AI proposal to be re-planned by the team
+- Cut features (Slack, real sources, rule/channel API) listed as on top of that week. They aren't part of "production-ready for the current scope"; flagged so the estimate isn't read as covering them
+- DevOps described as gaps + a proposed env matrix, not implemented: the target platform, cloud and CI tool are unknown, so no Helm/CI files were invented (CLAUDE.md working rule 3)
+- Self-correction: first draft said notification-service must deploy first because it declares the queues; both services declare them (outbox publisher too), so the order was reworded as "not strict"
+- CLAUDE.md layout extended with the two new docs so future agents find them (a docs change, not a rule change)
+
+**User corrections:**
+- User clarified that the missing developer review is due to the 24h time cap and that production-readiness needs ≥ 1 week → recorded in `06-developer-notes.md` §1–§2 and the README warning
