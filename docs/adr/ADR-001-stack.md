@@ -19,7 +19,7 @@ The user then asked for a **multi-microservice project** with the functionality 
 | `notification-service` | Kotlin | Consumers, channel adapters (ADR-008), retry queues, delivery log in MongoDB | Consumes delivery requests from RabbitMQ |
 
 - Each service has its **own MongoDB database** (same Mongo instance in the POC) and runs, deploys and scales on its own.
-- No gateway service. With two services, the admin UI's nginx routes by path prefix. The exact routes are left open (D-16).
+- No gateway service. With two services, the admin UI's nginx routes by path prefix. Routes: `/api/admin/deliveries` → notification-service, everything else → alerting-service (D-16).
 
 ### Stack
 
@@ -211,7 +211,7 @@ embedded.mongodb.port=0             # 0 = random free port
 - ➕ Versions, plugins and build logic are in one place. Adding a service = a new directory + a `build.gradle.kts` with 3–4 plugin IDs.
 - ➕ Reproducible jars + configuration cache + build cache keep builds fast and incremental.
 - ➕ MongoDB handles flexible `settings` / `condition` / `raw` payloads per channel and source type without schema migrations.
-- ➖ **Cross-service data ownership is open (D-16).** ADR-010's consumer loads the event and channel settings from MongoDB. With one database per service, notification-service can't read alerting-service's data, so the message contract, where channel secrets live and the admin routes for the delivery log must be decided. ADR-010 and `03-architecture.md` need a follow-up update.
+- ➖ **Cross-service data ownership (D-16)** – *resolved 2026-12-02: full message over RabbitMQ, see the ADR-010 deviation note.*
 - ➖ More build setup up front (build-logic, platform, codestyle configs) before the first feature compiles.
 - ➖ Two services = two failure domains plus RabbitMQ between them. End-to-end tests need the infra compose stack.
 - ➖ **Blocking pieces must be isolated:** `JavaMailSender` and bcrypt hashing run on `boundedElastic`, otherwise they'd block Netty event loops. This is a review checkpoint for generated code.

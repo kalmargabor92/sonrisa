@@ -15,6 +15,7 @@ import org.springframework.data.mongodb.core.query.Update
 import org.springframework.stereotype.Repository
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
+import java.time.Instant
 
 @Repository
 class MongoEventRepository(private val mongo: ReactiveMongoOperations) : EventRepository {
@@ -37,6 +38,9 @@ class MongoEventRepository(private val mongo: ReactiveMongoOperations) : EventRe
             Update().set("matchState", MatchState.DONE),
             EventDocument::class.java,
         ).then()
+
+    override fun countBySourceSince(source: String, since: Instant): Mono<Long> =
+        mongo.count(Query(Criteria.where("source").`is`(source).and("fetchedAt").gte(since)), EventDocument::class.java)
 
     private companion object {
         val NEWEST_FIRST: Sort = Sort.by(Sort.Order.desc("occurredAt"), Sort.Order.desc("_id"))

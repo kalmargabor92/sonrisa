@@ -4,7 +4,7 @@ Service-specific guidance. The root `CLAUDE.md` (Rule #1 `PROMPTS.md`, working r
 
 ## Role
 
-Consumer side of the pipeline (`docs/03-architecture.md` §2): consumes delivery requests from RabbitMQ, sends them through channel adapters (ADR-008), handles retries (ADR-010) and keeps the delivery log. It doesn't poll sources or evaluate rules.
+Consumer side of the pipeline (`docs/03-architecture.md` §2): consumes delivery requests from RabbitMQ, sends them through channel adapters (ADR-008) and keeps the delivery log, including manual resend (US-29). It doesn't poll sources or evaluate rules. POC: email + console adapters only; **Slack is a TODO, skipped due to token price and time** (D-19); no automatic retries with backoff (D-21).
 
 | | |
 |---|---|
@@ -20,14 +20,16 @@ Consumer side of the pipeline (`docs/03-architecture.md` §2): consumes delivery
 
 | Package | Content | Status |
 |---|---|---|
-| `business/delivery/boundary` | `AdminDeliveryController` (`GET /api/admin/deliveries`), `DeliveryResponse` | Implemented (slice 1) |
-| `business/delivery/control` | `DeliveryQueryService`, `DeliveryRepository` (port); later `DeliveryService` (claim, apply result), retry policy | Query only (slice 1) |
-| `business/delivery/entity` | `Delivery`, `DeliveryStatus`, `DeliveryFilter` (plain Kotlin) | Implemented (slice 1) |
-| `integration/mongodb/delivery` | `DeliveryDocument` (`@Document`, unique index AC-21.1), `MongoDeliveryRepository`, `DeliveryFilter.toQuery()` | Implemented (slice 1) |
-| `business/channel` | control: `ChannelAdapter`, `ChannelRegistry` · entity: `OutboundMessage`, `DeliveryResult` | ⬜ |
-| `integration/channel/{email, slack, console}` | One package per adapter | ⬜ |
-| `integration/rabbitmq` | Topology (from `ChannelRegistry`), `DeliveryConsumer`, `RetryRouter` | ⬜ |
-| `integration/security` | Admin auth (ADR-005) | ⬜ |
+| `business/delivery/boundary` | `AdminDeliveryController` (`GET /api/admin/deliveries`, `POST …/{id}/resend`), `DeliveryResponse` | Implemented |
+| `business/delivery/control` | `DeliveryQueryService`, `DeliveryService` (accept, send, record, resend), `ErrorText`, `DeliveryRepository` (port) | Implemented; no retry policy (D-21) |
+| `business/delivery/entity` | `Delivery` (with the stored `OutboundMessage`), `DeliveryStatus`, `DeliveryFilter` | Implemented |
+| `business/channel` | control: `ChannelAdapter`, `ChannelRegistry` · entity: `OutboundMessage`, `DeliveryResult` | Implemented |
+| `integration/mongodb/delivery` | `DeliveryDocument` (unique index AC-21.1), `MongoDeliveryRepository` (`insertIfAbsent`, atomic `claimFailed`) | Implemented |
+| `integration/channel/email` | `EmailChannelAdapter`, `EmailFormatter` | Implemented |
+| `integration/channel/console` | `ConsoleChannelAdapter`, off by default (`alerting.channels.console.enabled`) | Implemented (tests) |
+| `integration/channel/slack` | – | ⏭ TODO, skipped due to token price and time |
+| `integration/rabbitmq` | `DeliveryQueueConfiguration` (one queue per registered type), `DeliveryRequestListener` | Implemented |
+| `integration/security` | HTTP Basic, single admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (ADR-005) | Implemented |
 
 Current coverage per AC: `docs/04-implementation-status.md`.
 
@@ -40,21 +42,22 @@ Current coverage per AC: `docs/04-implementation-status.md`.
 - Entities have no persistence annotations; `@Document` and indexes are on the `*Document` class.
 - At-most-once delivery is enforced by the unique index `deliveries (eventId, ruleId, channelConfigId)` on `DeliveryDocument` (AC-21.1), not by code checks. Consumers skip deliveries that are already `SENT` or `FAILED`.
 - RabbitMQ listeners run on their own thread pool. `JavaMailSender` calls run on `Schedulers.boundedElastic()`, never on the Netty event loop.
-- No access to the `alerting` database or alerting-service classes. Event title, channel settings/secrets and admin routes across the boundary are open: **D-16**. That's why `DeliveryResponse` has no event title yet (AC-27.1 🟡). Don't work around it in code; raise it.
+- No access to the `alerting` database or alerting-service classes. **D-16 decided:** the message (`DeliveryRequestMessage` in `commons/rabbit-reactive`) carries notification text and channel settings; it's stored on the delivery so resend works offline from alerting-service.
 - Secrets (SMTP password, Slack webhook) come from env/config, never from the repo (NFR-03). Secret settings are masked in admin and API responses via `ChannelAdapter.mask` (US-31, Should).
-- Admin endpoints are **unsecured** until the auth slice (ADR-005).
+- `/api/admin/**` needs ADMIN. This service has no user store: the only login is `ADMIN_EMAIL` / `ADMIN_PASSWORD`; blank → every admin call is `401`.
+- Component tests use `@ActiveProfiles("test")` (listener auto-start off, console adapter on) and `clientAs(context, role)` from `TestSupport.kt`.
 
 ## Tests
 
 | Source set | Use | Example |
 |---|---|---|
 | `src/test` | Pure unit tests, no Spring | `integration.mongodb.delivery.DeliveryFilterQueryTest` |
-| `src/componentTest` | `@SpringBootTest` + `@EmbeddedMongo`, `WebTestClient`; later Testcontainers RabbitMQ, GreenMail, WireMock (Slack) | `business.delivery.boundary.AdminDeliveriesComponentTest`, `integration.mongodb.delivery.MongoDeliveryRepositoryComponentTest` |
+| `src/componentTest` | `@SpringBootTest` + `@EmbeddedMongo`, `WebTestClient`; Testcontainers RabbitMQ (skipped without Docker); `CapturingMailSender` instead of SMTP | `AdminDeliveriesComponentTest`, `DeliveryServiceComponentTest`, `integration.rabbitmq.DeliveryFlowComponentTest` |
 
 - Tests live in the package of the class under test. Seed data through the port (`DeliveryRepository.insert`), clean with the `*Document` class.
 
 - Test names start with the AC ID: ``fun `AC-21_1 unique index rejects …`()``.
-- No live SMTP or Slack in tests (NFR-02); use `ConsoleChannelAdapter` for the end-to-end proof (AC-07.2).
+- No live SMTP or Slack in tests (NFR-02); the `TEST` adapter (`RecordingChannelAdapter`) proves AC-07.2.
 
 ```bash
 ./gradlew :services:notification-service:test

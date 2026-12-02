@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import reactor.core.publisher.Mono
 
-/** US-03. Login and JWT (US-01, ADR-005) come with the auth slice. */
+/** US-03, public. Login is HTTP Basic on every request (ADR-005); see `AuthController`. */
 @RestController
 @RequestMapping("/api/auth")
 class RegistrationController(private val users: UserService) {

@@ -6,6 +6,7 @@ import com.sonrisa.commons.web.PageQuery
 import com.sonrisa.commons.web.PageResponse
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
+import java.time.Instant
 
 /** Persistence port for events; implemented in `integration.mongodb.event`. */
 interface EventRepository {
@@ -20,4 +21,7 @@ interface EventRepository {
     fun findPendingMatch(limit: Int): Flux<Event>
 
     fun markMatched(id: String): Mono<Void>
+
+    /** Events of [source] fetched at or after [since] (AC-25.1, "last 24h"). */
+    fun countBySourceSince(source: String, since: Instant): Mono<Long>
 }

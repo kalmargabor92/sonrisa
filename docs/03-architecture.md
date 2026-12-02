@@ -368,15 +368,16 @@ Every `ChannelConfig` has a random 128-bit `unsubscribeToken`, and the notificat
 | Method & path | Role | Story |
 |---|---|---|
 | `POST /api/auth/register` | public | US-03 |
-| `GET /api/me` | USER | US-01 |
+| `GET /api/auth/me` | USER | US-01 |
 | `GET/POST/PUT/DELETE /api/channels[/{id}]` | USER | US-04, US-05 |
 | `POST /api/channels/{id}/test` | USER | US-06 |
 | `GET/POST/PUT/DELETE /api/rules[/{id}]`, `PATCH /api/rules/{id}/enabled` | USER | US-08, US-09 |
 | `GET /unsubscribe/{token}` (+ `POST`, see §12) | public (token) | US-24 |
 | `GET /api/admin/sources`, `PATCH /api/admin/sources/{id}` | ADMIN | US-25, US-30 |
 | `GET /api/admin/events[/{id}]` | ADMIN | US-26 |
-| `POST /api/admin/events/simulate` | ADMIN | US-14 |
-| `GET /api/admin/deliveries`, `POST /api/admin/deliveries/{id}/retry` | ADMIN | US-27, US-29 |
+| `POST /api/admin/simulator/events` | ADMIN | US-14 |
+| `GET /api/admin/rules` | ADMIN | admin view (POC) |
+| `GET /api/admin/deliveries`, `POST /api/admin/deliveries/{id}/resend` (notification-service, :8081) | ADMIN | US-27, US-29 |
 | `GET /api/admin/users[/{id}]` | ADMIN | US-28 |
 
 All list endpoints are paginated (default 50, AC-26.1). Channel `settings` are always returned through `adapter.mask()` (US-31).
@@ -438,9 +439,14 @@ Test names start with the AC ID, e.g. ``fun `AC-21_1 re-poll does not create a s
 | D-13 | Reactor vs RabbitMQ client | Spring AMQP (blocking listener threads, off the event loop) chosen over `reactor-rabbitmq` (maintenance status *verify*) | Proposed |
 | D-14 | Temporal | Future only (ADR-011, BL-06). Needs its own SQL/Cassandra persistence (*verify*), not MongoDB. POC constraint: `ChannelAdapter`/`DeliveryResult` stay free of broker types | Future |
 | D-15 | Requirements conflict | `02-requirements.md` §10 listed "message broker as internal infrastructure" as Won't and NFR-05 said "single instance". Both updated to match ADR-010 | Fixed |
-| D-16 | Two applications (ADR-001) | The split into `alerting-service` and `notification-service` with a database per service breaks ADR-010's assumption that the consumer reads the event and channel settings from the same MongoDB. Still to decide: message contract, where channel secrets live, admin routes to the delivery log. ADR-010 to be updated | Open |
+| D-16 | Two applications (ADR-001) | The split into `alerting-service` and `notification-service` with a database per service breaks ADR-010's assumption that the consumer reads the event and channel settings from the same MongoDB. **Decided (user, 2026-12-02): RabbitMQ with the full message.** The outbox entry (`delivery_requests`) carries notification text + channel settings; notification-service stores it in its own `deliveries` (so resend works without alerting-service) and serves `/api/admin/deliveries` on port 8081. Deviation from ADR-010's claim check, see the note there | Decided (user) |
 | D-17 | POC scope cuts (user, 2026-12-02) | To save time and money the POC doesn't implement everything: **no rule CRUD API** (US-08/US-09 endpoints and their validation AC-08.2–08.6, AC-09.1, AC-09.3, AC-09.4), **channels are model + persistence only** (no channel API, US-04–06), user management stays limited to register + read-only admin views (§10 of `02-requirements.md`). Rules are inserted through `RuleRepository` (tests, seed data). Full list: `04-implementation-status.md` → *POC scope cuts* | Accepted (user) |
 | D-18 | Matcher crash window | The matcher inserts the `Match` (unique `(eventId, ruleId)`) and then claims the cooldown and sets the status. A crash in between leaves a `PENDING` match; re-evaluation hits the unique index and skips it, so that alert is lost. A sweeper for old `PENDING` matches would close it, together with delivery creation (D-16) | Known limitation |
+| D-19 | Slack (US-05, AC-24.2, AC-31.x) | **TODO – skipped due to token price and time** (user, 2026-12-02). No Slack adapter, no Block Kit formatting. The adapter contract (ADR-008) and per-type queues are ready for it: a `SlackChannelAdapter` in `integration.channel.slack` is the whole change | Skipped (user) |
+| D-20 | Event sources | **Cut for time and money** (user, 2026-12-02): USGS (US-13), RSS news ingest (US-18) and simulated market ingest (US-17). The admin simulator (US-14) is the only source; rule matching for MARKET/NEWS stays implemented and tested | Cut (user) |
+| D-21 | Retries with backoff (US-23) | Not requested in this slice. A temporary failure becomes `FAILED` after one attempt; the RabbitMQ listener retries only infrastructure errors (3 attempts, then DLQ). Manual resend (US-29) is the recovery path | Cut (POC) |
+| D-22 | Unsubscribe via `GET` | `GET /unsubscribe/{token}` disables the channel directly (no `POST` confirm page). Mail link scanners that prefetch URLs could unsubscribe a user; acceptable for the POC | Known limitation |
+| D-23 | `CONSOLE` channel | Walking-skeleton adapter kept, off by default (`alerting.channels.console.enabled`); used by component tests as a channel that always succeeds | Added |
 | D-11 | Dedup ADR | Dedup is covered in §2/§4/§7 rather than in its own ADR, because the user removed it from the candidate list | Following user input |
 
 ## 13. ADR index

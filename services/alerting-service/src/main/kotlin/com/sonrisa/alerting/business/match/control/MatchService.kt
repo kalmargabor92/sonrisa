@@ -1,5 +1,6 @@
 package com.sonrisa.alerting.business.match.control
 
+import com.sonrisa.alerting.business.delivery.control.DeliveryRequestService
 import com.sonrisa.alerting.business.event.control.EventRepository
 import com.sonrisa.alerting.business.event.entity.Event
 import com.sonrisa.alerting.business.match.entity.Match
@@ -13,14 +14,15 @@ import java.time.Instant
 
 /**
  * Stage 4 of the pipeline (`03-architecture.md` §2, §7.1): evaluates PENDING events against enabled rules and records a
- * [Match] per firing rule. Order per match: insert (unique `(eventId, ruleId)`) → claim cooldown → set status.
- * Next step, not in this slice: one delivery request per channel for `NOTIFIED` matches (outbox, blocked by D-16).
+ * [Match] per firing rule. Order per match: insert (unique `(eventId, ruleId)`) → claim cooldown → set status →
+ * for `NOTIFIED`, one delivery request per channel (outbox, stage 5).
  */
 @Service
 class MatchService(
     private val events: EventRepository,
     private val rules: RuleRepository,
     private val matches: MatchRepository,
+    private val deliveryRequests: DeliveryRequestService,
 ) {
 
     /** Processes up to [batchSize] PENDING events, oldest first, and marks each DONE. Emits the number of events. */
@@ -42,6 +44,10 @@ class MatchService(
             rules.claimCooldown(ruleId, now, rule.cooldown)
                 .map { claimed -> if (claimed) MatchStatus.NOTIFIED else MatchStatus.SUPPRESSED_COOLDOWN }
                 .flatMap { status -> matches.updateStatus(requireNotNull(match.id), status).thenReturn(match.copy(status = status)) }
+                .flatMap { updated -> notify(updated, rule, event, now).thenReturn(updated) }
         }
     }
+
+    private fun notify(match: Match, rule: AlertRule, event: Event, now: Instant): Mono<Void> =
+        if (match.status == MatchStatus.NOTIFIED) deliveryRequests.createFor(match, rule, event, now).then() else Mono.empty()
 }

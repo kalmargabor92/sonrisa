@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import reactor.core.publisher.Mono
 
-/** US-26. Not secured yet: ADMIN-only access comes with the auth slice (ADR-005). */
+/** US-26, ADMIN only (`/api/admin/**`). */
 @RestController
 @RequestMapping("/api/admin/events")
 class AdminEventController(private val events: EventQueryService) {

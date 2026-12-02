@@ -14,7 +14,7 @@ import reactor.core.publisher.Mono
 
 /**
  * US-28, read-only: only GET endpoints, no user/rule/channel management (AC-28.3).
- * Not secured yet: ADMIN-only access comes with the auth slice (ADR-005).
+ * ADMIN only (`/api/admin/**`, `SecurityConfiguration`).
  */
 @RestController
 @RequestMapping("/api/admin/users")

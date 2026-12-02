@@ -22,13 +22,15 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.ActiveProfiles
 import org.springframework.data.mongodb.core.ReactiveMongoOperations
 import org.springframework.data.mongodb.core.query.Query
 import java.time.Duration
 import java.time.Instant
 
 /** The scheduler is off, so the test drives matching with explicit timestamps. */
-@SpringBootTest(properties = ["alerting.matching.enabled=false"])
+@SpringBootTest
+@ActiveProfiles("test")
 @EmbeddedMongo
 class MatchServiceComponentTest {
 
@@ -64,7 +66,7 @@ class MatchServiceComponentTest {
         val created = matching.matchEvent(event, at1000).collectList().block().orEmpty()
 
         created.map { it.ruleId to it.status } shouldBe listOf(rule.id to MatchStatus.NOTIFIED)
-        // The two deliveries (one per channel) are not created yet: delivery creation is blocked by D-16.
+        // One delivery request per channel: `DeliveryRequestComponentTest`.
     }
 
     @Test

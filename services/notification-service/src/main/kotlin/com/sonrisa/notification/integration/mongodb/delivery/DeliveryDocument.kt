@@ -1,5 +1,6 @@
 package com.sonrisa.notification.integration.mongodb.delivery
 
+import com.sonrisa.notification.business.channel.entity.OutboundMessage
 import com.sonrisa.notification.business.delivery.entity.Delivery
 import com.sonrisa.notification.business.delivery.entity.DeliveryStatus
 import org.springframework.data.annotation.Id
@@ -24,6 +25,8 @@ data class DeliveryDocument(
     val userId: String,
     val channelConfigId: String,
     @Indexed val channelType: String,
+    // Plain nested data classes, mapped without type hints. Settings hold the recipient address (D-16).
+    val message: OutboundMessage,
     val status: DeliveryStatus,
     val attempts: Int,
     val lastError: String? = null,
@@ -37,6 +40,7 @@ data class DeliveryDocument(
         userId = userId,
         channelConfigId = channelConfigId,
         channelType = channelType,
+        message = message,
         status = status,
         attempts = attempts,
         lastError = lastError,
@@ -52,6 +56,7 @@ data class DeliveryDocument(
             userId = delivery.userId,
             channelConfigId = delivery.channelConfigId,
             channelType = delivery.channelType,
+            message = delivery.message,
             status = delivery.status,
             attempts = delivery.attempts,
             lastError = delivery.lastError,

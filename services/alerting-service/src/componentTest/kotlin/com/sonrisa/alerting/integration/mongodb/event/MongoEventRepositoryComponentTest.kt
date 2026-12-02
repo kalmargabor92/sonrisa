@@ -9,13 +9,15 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.ActiveProfiles
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.mongodb.core.ReactiveMongoOperations
 import org.springframework.data.mongodb.core.query.Query
 import reactor.test.StepVerifier
 import java.time.Instant
 
-@SpringBootTest(properties = ["alerting.matching.enabled=false"])
+@SpringBootTest
+@ActiveProfiles("test")
 @EmbeddedMongo
 class MongoEventRepositoryComponentTest {
 

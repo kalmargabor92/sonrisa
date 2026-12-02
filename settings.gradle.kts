@@ -17,6 +17,7 @@ includeBuild("gradle/build-logic/platform") {
 include(
     ":commons:mongo-reactive",
     ":commons:mongo-test-support",
+    ":commons:rabbit-reactive",
     ":commons:web",
     ":services:alerting-service",
     ":services:notification-service",

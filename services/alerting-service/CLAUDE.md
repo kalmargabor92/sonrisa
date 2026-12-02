@@ -4,7 +4,7 @@ Service-specific guidance. The root `CLAUDE.md` (Rule #1 `PROMPTS.md`, working r
 
 ## Role
 
-Producer side of the pipeline (`docs/03-architecture.md` §2): users, auth, channel configs, rules, sources (polling), events, matching, admin API. It publishes delivery requests to RabbitMQ through the outbox (ADR-010). It never sends a notification itself.
+Producer side of the pipeline (`docs/03-architecture.md` §2): users, auth, channel configs, rules, sources, events, matching, admin API. It publishes delivery requests to RabbitMQ through the outbox (ADR-010, D-16: full message). It never sends a notification itself. POC: the admin simulator is the only source (USGS, RSS, market ingest cut, D-20).
 
 | | |
 |---|---|
@@ -30,10 +30,17 @@ Producer side of the pipeline (`docs/03-architecture.md` §2): users, auth, chan
 | `business/rule` | `AlertRule`, sealed `RuleCondition` (`EarthquakeCondition`, `MarketCondition`, `NewsCondition`), `RuleRepository` port with `claimCooldown`. **No rule API (POC cut)** | Implemented (slice 2) |
 | `business/match` | `RuleMatcher` (pure), `GeoDistance`, `MatchService`, `MatchingScheduler`, `Match`, `MatchRepository` port | Implemented (slice 2) |
 | `integration/mongodb/{event,user,channel,rule,match}` | `*Document` (indexes) + `Mongo*Repository` per port | Implemented (slices 1–2) |
-| `integration/security` | `BcryptPasswordHasher` (slice 2); Spring Security config, admin seeding (ADR-005) | 🟡 |
-| `business/source`, `integration/source/<type>` | `SourceAdapter` port; `usgs/`, `gdacs/`, `rss/`, `market/`, `simulator/` | ⬜ |
-| `business/delivery` | Delivery request creation from `NOTIFIED` matches (outbox) – blocked by D-16 | ⬜ |
-| `integration/rabbitmq` | `OutboxRelay`, `StaleDeliverySweeper` (publisher side) | ⬜ |
+| `business/user/boundary` (slice 3/4) | `AuthController` (`GET /api/auth/me`), `AdminSeeder` (AC-02.4) | Implemented |
+| `business/channel/{boundary,control}` (slice 3/4) | `UnsubscribeController` (`GET /unsubscribe/{token}`), `UnsubscribeService` | Implemented |
+| `business/rule/boundary` | `AdminRuleController` (`GET /api/admin/rules`), `RuleResponse` | Implemented |
+| `business/delivery` | `DeliveryRequest` (outbox entry), `DeliveryRequestService` (one per enabled channel), `OutboxRelay` + `OutboxRelayScheduler`, ports `DeliveryRequestRepository`, `DeliveryRequestPublisher` | Implemented |
+| `business/source` | `SourceState`, `SourceStateRepository` port, `SourceHealthService`, `AdminSourceController` (`GET /api/admin/sources`) | Implemented |
+| `business/simulator` | `SimulatorService`, `SimulatorController` (`POST /api/admin/simulator/events`) | Implemented |
+| `business/demo` | `DemoDataService` + `DemoDataSeeder` (only with `alerting.demo.enabled=true`) | Implemented |
+| `integration/mongodb/{delivery,source}` | `DeliveryRequestDocument`, `SourceStateDocument` + repositories | Implemented |
+| `integration/rabbitmq` | `RabbitDeliveryRequestPublisher` (publisher confirms, declares the type's queue before the first publish) | Implemented |
+| `integration/security` | `SecurityConfiguration` (HTTP Basic, ADR-005), `BcryptPasswordHasher` | Implemented |
+| `integration/source/<type>` | USGS / RSS / market pollers | ⏭ cut (D-20) |
 
 Current coverage per AC: `docs/04-implementation-status.md`.
 
@@ -45,10 +52,10 @@ Current coverage per AC: `docs/04-implementation-status.md`.
 - Dedup is enforced by MongoDB unique indexes, not by code checks: `events (source, externalId)` (AC-15.1), `matches (eventId, ruleId)` (AC-15.3), `users.email` (AC-03.2). `insertIfAbsent` ports return empty on a duplicate.
 - POC scope cuts (D-17, `docs/04-implementation-status.md`): no rule CRUD, channels model only. Don't add these APIs without the user asking.
 - Cooldown is one conditional Mongo update (`claimCooldown`), never read-then-write. Index creation relies on `spring.data.mongodb.auto-index-creation=true`.
-- No direct access to the `notification` database or to notification-service classes. What crosses the boundary (message contract, channel secrets, delivery log for the admin view) is open: **D-16**. Don't decide it in code; raise it.
+- No direct access to the `notification` database or to notification-service classes. The only contract is `DeliveryRequestMessage` in `commons/rabbit-reactive` (D-16). The delivery log admin API lives in notification-service (:8081).
 - Source polling uses `WebClient` with per-call timeouts (NFR-06); tests use WireMock or the simulator, never live APIs (NFR-02).
 - Blocking calls (bcrypt) on `Schedulers.boundedElastic()`.
-- Admin endpoints are **unsecured** until the auth slice (ADR-005, US-02). Don't add new admin endpoints without noting that.
+- Security (ADR-005): public = `POST /api/auth/register`, `/unsubscribe/**`, health; `/api/admin/**` = ADMIN; everything else authenticated. New admin endpoints go under `/api/admin/`.
 - Paging through `commons/web` `PageQuery` (default 50, max 100) and `ReactiveMongoOperations.findPage` from `commons/mongo-reactive`.
 
 ## Tests
@@ -62,7 +69,8 @@ Current coverage per AC: `docs/04-implementation-status.md`.
 
 - Test names start with the AC ID: ``fun `AC-26_1 lists 120 events newest first 50 per page`()``.
 - Clean the collections in `@BeforeEach`; the embedded MongoDB is shared per JVM.
-- Every `@SpringBootTest` sets `alerting.matching.enabled=false`. Spring caches contexts, so a context with the scheduler on would keep matching in the background and race other tests. Drive matching through `MatchService` with explicit timestamps.
+- Every `@SpringBootTest` uses `@ActiveProfiles("test")` (`src/componentTest/resources/application-test.properties`: matcher and outbox relay off, no admin seeding). Spring caches contexts, so a context with a scheduler on would race other tests. Drive matching through `MatchService` and publishing through `OutboxRelay`.
+- Admin endpoints: `clientAs(context, role)` from `TestSupport.kt` (mock user through the real filter chain). `SecurityComponentTest` checks real Basic auth. Broker tests use Testcontainers RabbitMQ and need Docker.
 
 ```bash
 ./gradlew :services:alerting-service:test

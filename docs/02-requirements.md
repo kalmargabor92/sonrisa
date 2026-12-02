@@ -413,5 +413,6 @@ Not in the POC. The design must not block these items (see US-07). The ACs are d
 | I-9 | ✅ *Confirmed 2026-12-01:* no end-user UI in the POC; users use the REST API. The UI is backlog item BL-02 | — |
 | I-10 | Unsubscribe is per channel (disables the channel; account and rules stay) | "The user could unsubscribe" doesn't say from what; per channel is the least destructive option and matches email practice |
 | I-11 | Outputs can be per-user (email, Slack, FCM) or system-wide (Kafka); the adapter interface allows both, but the POC implements only per-user | Kafka typically feeds other systems rather than one person |
+| I-12 | Simulator injection (US-14): `severity` defaults to `MEDIUM`, `occurredAt` to the injection time; `category` and `title` are required | US-14 doesn't name the fields; the defaults keep the admin form short. Added in slice 3/4 (`PROMPTS.md` entry 22) |
 
 **Resolved:** AC-21.2 – one message per rule, no merging (*confirmed 2026-12-01*); merging is backlog item BL-01.

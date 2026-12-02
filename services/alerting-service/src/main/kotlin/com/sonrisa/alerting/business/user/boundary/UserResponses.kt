@@ -1,10 +1,7 @@
 package com.sonrisa.alerting.business.user.boundary
 
 import com.sonrisa.alerting.business.channel.entity.ChannelConfig
-import com.sonrisa.alerting.business.event.entity.EventCategory
-import com.sonrisa.alerting.business.event.entity.Severity
-import com.sonrisa.alerting.business.rule.entity.AlertRule
-import com.sonrisa.alerting.business.rule.entity.RuleCondition
+import com.sonrisa.alerting.business.rule.boundary.RuleResponse
 import com.sonrisa.alerting.business.user.control.UserDetail
 import com.sonrisa.alerting.business.user.control.UserSummary
 import com.sonrisa.alerting.business.user.entity.Role
@@ -59,34 +56,6 @@ data class UserDetailResponse(
             createdAt = detail.user.createdAt,
             rules = detail.rules.map(RuleResponse::from),
             channels = detail.channels.map(ChannelSummaryResponse::from),
-        )
-    }
-}
-
-data class RuleResponse(
-    val id: String,
-    val name: String,
-    val category: EventCategory,
-    val condition: RuleCondition,
-    val minSeverity: Severity?,
-    val channelIds: List<String>,
-    val cooldownSeconds: Long,
-    val enabled: Boolean,
-    val createdAt: Instant,
-    val lastFiredAt: Instant?,
-) {
-    companion object {
-        fun from(rule: AlertRule) = RuleResponse(
-            id = requireNotNull(rule.id),
-            name = rule.name,
-            category = rule.category,
-            condition = rule.condition,
-            minSeverity = rule.minSeverity,
-            channelIds = rule.channelIds,
-            cooldownSeconds = rule.cooldown.seconds,
-            enabled = rule.enabled,
-            createdAt = rule.createdAt,
-            lastFiredAt = rule.lastFiredAt,
         )
     }
 }

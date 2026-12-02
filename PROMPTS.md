@@ -622,3 +622,69 @@ Entry format:
 - Rule CRUD explicitly excluded by the user ("For Rules do not create CRUD … this is a POC") → POC scope cuts section + D-17 instead of a rule API.
 - AskUserQuestion: user CRUD = **"Stay in scope"** → only register + read-only admin list/detail. No update or delete (§10, AC-03.4, AC-28.3), although the prompt said "CRUD for users".
 - AskUserQuestion: channels = **"Model only"** → `ChannelConfig` entity + persistence, no channel API.
+
+---
+
+## 22. Slices 3/4 – email delivery end to end + admin view (Slack TODO, sources cut)
+**Date:** 2026-12-02
+**User Input:**
+> skipping the whole Slack part, only create a todo, and and mark as skipped due to token price and time. Implement the Emailing part, then after that the Admin view part. Also skipping the third and fourh sources I mean the RSS feed and the simulated market. In the admin view the users should be listed, rules, events, deliveries, source health, and resend.
+
+**Output:**
+- alerting-service (main):
+  - Outbox: `business/delivery` (`DeliveryRequest`, `DeliveryRequestService`, `OutboxRelay` + scheduler), Mongo repository, `integration/rabbitmq/RabbitDeliveryRequestPublisher` (publisher confirms)
+  - `MatchService` now creates one delivery request per enabled channel
+  - Security: `integration/security/SecurityConfiguration` (HTTP Basic, 401 without `WWW-Authenticate`, `/api/admin/**` = ADMIN), `BcryptPasswordHasher` uses the shared `PasswordEncoder`, `AuthController` (`GET /api/auth/me`), `AdminSeeder` + `UserService.seedAdmin`
+  - Source health: `business/source/*` (`SourceState`, `SourceHealthService`, `GET /api/admin/sources`), `integration/mongodb/source/*`
+  - Simulator: `business/simulator/*` (`POST /api/admin/simulator/events`)
+  - Unsubscribe: `UnsubscribeService`, `UnsubscribeController` (`GET /unsubscribe/{token}`)
+  - Admin rules: `AdminRuleController` (`GET /api/admin/rules`), `RuleResponse` moved to `business/rule/boundary` with `userId`
+  - Demo data: `business/demo/*` (opt-in, `alerting.demo.enabled`)
+  - `application.properties`: RabbitMQ, outbox, public base URL, admin env, demo props
+- notification-service: listener per `deliveries.<type>` queue, `DeliveryService` (accept/record, at-most-once), `EmailChannelAdapter` + `EmailFormatter` (`JavaMailSender` on `boundedElastic`), `ChannelRegistry`, `ErrorText` masking, resend (`POST /api/admin/deliveries/{id}/resend`, atomic `claimFailed`), security with the env admin, delivery list with event title and rule name
+- commons/rabbit-reactive: `DeliveryRequestMessage`, `DeliveryTopology`, JSON converter auto-config
+- Tests (alerting, componentTest): `TestSupport.kt` (`clientAs`, fixtures), `SecurityComponentTest`, `AdminSeedComponentTest`, `DeliveryRequestComponentTest`, `OutboxRelayComponentTest` (Testcontainers), `SimulatorComponentTest`, `AdminSourcesComponentTest`, `UnsubscribeComponentTest`, `AdminRulesComponentTest`; `application-test.properties`; existing tests switched to `@ActiveProfiles("test")` and `clientAs`. notification-service: formatter, adapter, registry, `ErrorText`, delivery service, admin deliveries and `DeliveryFlowComponentTest` tests
+- admin-ui (new, React + Vite + TS): login (Basic, in memory), tabs Users (+ detail), Rules, Events, Deliveries (filters, Resend for FAILED), Sources, Simulator; Vite proxy to 8080/8081; `.gitignore` entries
+- Docs: `02-requirements.md` I-12; `03-architecture.md` §8 API rows, §12 D-16 decided + D-19–D-23; ADR-010 deviation note; ADR-001 D-16 marked resolved, nginx routes; `04-implementation-status.md` (slices 3/4 table, POC cuts, NFRs); `README.md` (scope, ports, run with admin env + demo, admin UI, config vars, troubleshooting); both `services/*/CLAUDE.md`
+- Checks: none executed. Gradle can't run in the agent sandbox and `npm install` wasn't run; status doc says "not compiled, tests not run yet"
+
+**Decisions:**
+- D-16: full delivery message over RabbitMQ (event, rule, recipient settings), so notification-service needs no access to alerting data (user choice via question)
+- Sources: simulator is the only source; USGS cut too, recorded as D-20 (user choice). Note: the user's "simulated market" was interpreted as the market ingest (US-17), not the admin simulator (US-14), which stays as the only source
+- Slack: TODO only, D-19 + top row in the POC cuts table, "skipped due to token price and time"
+- Admin: React SPA + admin API; auth: HTTP Basic per ADR-005 (user choices). notification-service knows only the env admin (no user DB access), same `ADMIN_EMAIL` / `ADMIN_PASSWORD` in both
+- No retries with backoff (D-21): temporary failures end as FAILED, manual resend covers recovery
+- `GET /unsubscribe/{token}` has a side effect (link scanners may trigger it), accepted as D-22
+- CONSOLE channel kept from slice 1 (D-23)
+- Simulator defaults severity MEDIUM, `occurredAt` now → interpretation I-12
+- Test profile disables matcher, outbox relay and seeding so cached Spring contexts don't race tests
+- Rules endpoint tested with jsonPath because the sealed `RuleCondition` has no type id for deserialization
+- Demo seeder is opt-in so the Mailpit screenshot is reproducible
+- Removed the extra `spring-security-crypto` catalog entry (comes with Spring Security via the Boot BOM)
+- AI self-corrections: a re-match test was labelled AC-21_2 → renamed to AC-21_1 and a real AC-21_2 test (two rules, same channel) added; simulator `toEvent` had 3 throws (detekt ThrowsCount) → single `validationError()`; two lines > 160 chars wrapped; `Instant` compared with Mongo millis → truncated to millis; "POC variant" wording for Basic auth was wrong (ADR-005 already specifies Basic) → removed; the `[I-n]` placeholder became I-12; earlier compile fixes (extra brace in `MatchService`, useless cast → `Mono.fromCallable<DeliveryResult>`, FQN imports); a test file write failed because its directory didn't exist → created and rewritten
+
+**User corrections:**
+- Slack skipped ("only create a todo … due to token price and time") → D-19, no Slack adapter
+- RSS and simulated market sources skipped; on the follow-up question the user also cut USGS ("Use simulator only, but create a note about the cut for time and money") → D-20
+- Admin view contents given by the user (users, rules, events, deliveries, source health, resend) → admin UI tabs + `GET /api/admin/rules`, `GET /api/admin/sources`, resend endpoint
+- Answers to the open questions: D-16 = "RabbitMQ, full message (Recommended)", admin = "React SPA + admin API (Recommended)", auth = "Yes, Basic auth (Recommended)"
+
+---
+
+## 23. Commit message for slices 3/4
+**Date:** 2026-12-02
+**User Input:**
+> create a commit message and description for git
+
+**Output:**
+- Commit subject + body drafted in the chat (ticket `JIRA-6`), covering email delivery, admin view, security, docs and POC cuts
+- Checked `git status` (82 changed/new paths) to make sure the message covers all parts
+- No commit created
+
+**Decisions:**
+- Only drafted the text: the user asked for a message, not for a commit (CLAUDE.md rule 6)
+- Next ticket number `JIRA-6`, following `JIRA-5` in the history
+- The body states that the build and tests weren't run by the AI, so the commit doesn't claim it's verified
+
+**User corrections:**
+- None

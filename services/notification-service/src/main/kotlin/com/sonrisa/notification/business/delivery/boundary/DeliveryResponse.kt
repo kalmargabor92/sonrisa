@@ -4,10 +4,13 @@ import com.sonrisa.notification.business.delivery.entity.Delivery
 import com.sonrisa.notification.business.delivery.entity.DeliveryStatus
 import java.time.Instant
 
-/** Event title (AC-27.1) lives in alerting-service; how it reaches this view is open (D-16). */
+/** No channel settings: they hold the recipient address (US-31). The event title comes from the stored request (D-16). */
 data class DeliveryResponse(
     val id: String,
     val eventId: String,
+    val eventTitle: String,
+    val ruleId: String,
+    val ruleName: String,
     val userId: String,
     val channelType: String,
     val status: DeliveryStatus,
@@ -20,6 +23,9 @@ data class DeliveryResponse(
         fun from(delivery: Delivery) = DeliveryResponse(
             id = requireNotNull(delivery.id),
             eventId = delivery.eventId,
+            eventTitle = delivery.eventTitle,
+            ruleId = delivery.ruleId,
+            ruleName = delivery.message.notification.ruleName,
             userId = delivery.userId,
             channelType = delivery.channelType,
             status = delivery.status,

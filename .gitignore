@@ -33,3 +33,7 @@ out/
 .DS_Store
 # The wrapper jar is committed (ADR-001), despite *.jar above
 !gradle/wrapper/gradle-wrapper.jar
+
+# admin-ui (npm)
+admin-ui/node_modules/
+admin-ui/dist/

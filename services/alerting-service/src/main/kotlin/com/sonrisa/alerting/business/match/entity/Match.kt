@@ -3,7 +3,7 @@ package com.sonrisa.alerting.business.match.entity
 import java.time.Instant
 
 /**
- * `NOTIFIED` means "the rule fired"; creating the deliveries for it is the next step (blocked by D-16).
+ * `NOTIFIED` means "the rule fired" and delivery requests were created for its channels.
  * `PENDING` is the short state between inserting the match and claiming the cooldown.
  */
 enum class MatchStatus { PENDING, NOTIFIED, SUPPRESSED_COOLDOWN }

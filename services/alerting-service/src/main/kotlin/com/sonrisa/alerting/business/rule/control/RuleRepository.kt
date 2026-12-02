@@ -2,6 +2,8 @@ package com.sonrisa.alerting.business.rule.control
 
 import com.sonrisa.alerting.business.event.entity.EventCategory
 import com.sonrisa.alerting.business.rule.entity.AlertRule
+import com.sonrisa.commons.web.PageQuery
+import com.sonrisa.commons.web.PageResponse
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import java.time.Duration
@@ -18,6 +20,9 @@ interface RuleRepository {
     fun findByUserId(userId: String): Flux<AlertRule>
 
     fun countByUserId(userId: String): Mono<Long>
+
+    /** All rules, newest first (admin list). */
+    fun findPage(page: PageQuery): Mono<PageResponse<AlertRule>>
 
     /**
      * Atomically sets `lastFiredAt = now` if the rule hasn't fired within [cooldown] (US-10).

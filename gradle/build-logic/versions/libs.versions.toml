@@ -20,19 +20,26 @@ reactor-kotlin-extensions = { module = "io.projectreactor.kotlin:reactor-kotlin-
 reactor-test = { module = "io.projectreactor:reactor-test" }
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+spring-boot-starter-amqp = { module = "org.springframework.boot:spring-boot-starter-amqp" }
 spring-boot-starter-data-mongodb-reactive = { module = "org.springframework.boot:spring-boot-starter-data-mongodb-reactive" }
+spring-boot-starter-mail = { module = "org.springframework.boot:spring-boot-starter-mail" }
+spring-boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }
 spring-boot-test = { module = "org.springframework.boot:spring-boot-test" }
-spring-security-crypto = { module = "org.springframework.security:spring-security-crypto" }
+spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" }
+spring-security-test = { module = "org.springframework.security:spring-security-test" }
 spring-test = { module = "org.springframework:spring-test" }
 spring-web = { module = "org.springframework:spring-web" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter" }
+testcontainers-rabbitmq = { module = "org.testcontainers:rabbitmq" }
 
 [bundles]
 jackson-default = ["jackson-datatype-jsr310", "jackson-module-kotlin"]
 kotlin = ["kotlin-reflect", "kotlin-stdlib"]
 reactor = ["reactor-core", "reactor-kotlin-extensions"]
 spring-webflux-default = ["spring-boot-starter-actuator", "spring-boot-starter-webflux"]
+testcontainers-rabbitmq = ["spring-boot-testcontainers", "testcontainers-junit-jupiter", "testcontainers-rabbitmq"]
 
 [plugins]
 detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }

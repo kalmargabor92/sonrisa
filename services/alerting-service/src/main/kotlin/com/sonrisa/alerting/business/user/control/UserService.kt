@@ -2,6 +2,7 @@ package com.sonrisa.alerting.business.user.control
 
 import com.sonrisa.alerting.business.user.entity.Role
 import com.sonrisa.alerting.business.user.entity.User
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import reactor.core.publisher.Mono
 import java.time.Clock
@@ -35,8 +36,27 @@ class UserService(
         }
     }
 
+    /**
+     * AC-02.4: inserts one ADMIN from configuration if none exists. Blank credentials only log a warning, so the
+     * service still starts (tests, local runs without `ADMIN_PASSWORD`). An existing user with that email is not promoted.
+     */
+    fun seedAdmin(email: String, password: String): Mono<Void> {
+        val normalized = email.trim().lowercase()
+        if (normalized.isBlank() || password.isBlank()) {
+            log.warn("ADMIN_EMAIL / ADMIN_PASSWORD not set: no admin account is seeded")
+            return Mono.empty()
+        }
+        return users.existsByRole(Role.ADMIN)
+            .filter { exists -> !exists }
+            .flatMap { hasher.hash(password) }
+            .flatMap { hash -> users.insertIfAbsent(User(email = normalized, passwordHash = hash, role = Role.ADMIN, createdAt = clock.instant())) }
+            .doOnNext { log.info("seeded admin account {}", it.email) }
+            .then()
+    }
+
     private companion object {
         const val MIN_PASSWORD_LENGTH = 8
+        val log = LoggerFactory.getLogger(UserService::class.java)
 
         // Deliberately simple: one @, no spaces, a dot in the domain. Real validation is the email channel's job.
         val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")

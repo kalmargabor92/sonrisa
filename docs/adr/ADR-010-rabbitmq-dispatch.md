@@ -59,3 +59,10 @@ All queues are durable, messages are persistent, and publisher confirms are on.
 - ➖ More moving parts: outbox relay, sweeper, retry queues. Each needs tests (Testcontainers RabbitMQ).
 - ➖ Delivery is still **at-least-once *attempts*** (crash after the provider accepts but before ack/`SENT`). The MongoDB claim and status check keep duplicates rare, but can't make them impossible with external APIs.
 - ➖ `Retry-After` is rounded up to fixed buckets (1/5/15 min), so it isn't followed exactly. Acceptable; Temporal timers (ADR-011) would remove this limitation.
+
+## Deviation (2026-12-02, D-16)
+
+- With two services and one database each (ADR-001), the consumer can't load the event and channel from alerting-service's MongoDB. **User decision: publish the full message.**
+- `DeliveryRequestMessage` (`commons/rabbit-reactive`) carries the notification text, rule name, unsubscribe URL and the channel `settings`. This reverses the "Full payload in the message" row above: secrets and personal data now pass through the broker (local POC, no TLS) and are stored in notification-service's `deliveries` for resend.
+- Kept from this ADR: outbox with `publishedAt` + publisher confirms, exchange `alerting.deliveries`, one queue per channel type with DLX → `deliveries.dlq`, unique `(event, rule, channel)` on both sides.
+- Not built in the POC: sweeper, TTL wait queues / backoff (D-21). The outbox relay retries unpublished requests on every run.
