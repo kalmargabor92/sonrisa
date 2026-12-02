@@ -3,6 +3,7 @@ package com.sonrisa.alerting.business.event.boundary
 import com.sonrisa.alerting.business.event.control.EventRepository
 import com.sonrisa.alerting.business.event.entity.Event
 import com.sonrisa.alerting.business.event.entity.EventCategory
+import com.sonrisa.alerting.business.event.entity.Severity
 import com.sonrisa.alerting.integration.mongodb.event.EventDocument
 import com.sonrisa.commons.mongo.test.EmbeddedMongo
 import com.sonrisa.commons.web.PageResponse
@@ -20,7 +21,7 @@ import org.springframework.test.web.reactive.server.expectBody
 import reactor.core.publisher.Flux
 import java.time.Instant
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = ["alerting.matching.enabled=false"])
 @AutoConfigureWebTestClient
 @EmbeddedMongo
 class AdminEventsComponentTest {
@@ -94,6 +95,7 @@ class AdminEventsComponentTest {
         externalId = externalId,
         category = category,
         title = "Event $externalId",
+        severity = Severity.MEDIUM,
         occurredAt = base.plusSeconds(minutes * 60),
         fetchedAt = base.plusSeconds(minutes * 60 + 30),
     )

@@ -4,7 +4,7 @@ Users set up alerts and get notified by email or Slack when something important 
 
 | Service | Port | Gradle path | Endpoint so far |
 |---|---|---|---|
-| `alerting-service` | 8080 | `:services:alerting-service` | `GET /api/admin/events` |
+| `alerting-service` | 8080 | `:services:alerting-service` | `POST /api/auth/register`, `GET /api/admin/users[/{id}]`, `GET /api/admin/events`; matcher every 10 s |
 | `notification-service` | 8081 | `:services:notification-service` | `GET /api/admin/deliveries` |
 
 Design docs: `docs/` (requirements, architecture, ADRs). Build conventions: `docs/adr/ADR-001-stack.md`. What's implemented: `docs/04-implementation-status.md`.
@@ -62,11 +62,14 @@ Try it:
 
 ```bash
 curl -s localhost:8080/actuator/health
+curl -s -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+     -d '{"email": "bob@example.com", "password": "s3cret-pw"}'
+curl -s localhost:8080/api/admin/users
 curl -s "localhost:8080/api/admin/events?category=EARTHQUAKE&page=0&size=50"
 curl -s "localhost:8081/api/admin/deliveries?status=FAILED"
 ```
 
-The lists are empty until ingestion and dispatch are implemented. ⚠️ The admin endpoints aren't secured yet (ADR-005 comes with the auth slice), so only run them locally.
+Events and deliveries stay empty until ingestion and dispatch are implemented. Rules have no API (POC scope cut, see `docs/04-implementation-status.md`); insert them into the `alert_rules` collection to try the matcher. ⚠️ The admin endpoints aren't secured yet (ADR-005 comes with the auth slice), so only run them locally.
 
 ## 4. Run as a jar
 
@@ -88,6 +91,9 @@ Spring config lives in `src/main/resources/application.properties` per service. 
 | Variable | Default | Used by |
 |---|---|---|
 | `MONGODB_URI` | `mongodb://localhost:27017/<service>` | both services |
+| `ALERTING_MATCHING_ENABLED` | `true` | alerting-service: runs the matcher scheduler |
+| `ALERTING_MATCHING_INTERVAL_MS` | `10000` | alerting-service: delay between matcher runs |
+| `ALERTING_MATCHING_BATCH_SIZE` | `100` | alerting-service: PENDING events per run |
 
 ## Troubleshooting
 

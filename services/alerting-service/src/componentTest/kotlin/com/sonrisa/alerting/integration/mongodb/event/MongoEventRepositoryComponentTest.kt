@@ -3,6 +3,7 @@ package com.sonrisa.alerting.integration.mongodb.event
 import com.sonrisa.alerting.business.event.control.EventRepository
 import com.sonrisa.alerting.business.event.entity.Event
 import com.sonrisa.alerting.business.event.entity.EventCategory
+import com.sonrisa.alerting.business.event.entity.Severity
 import com.sonrisa.commons.mongo.test.EmbeddedMongo
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -14,7 +15,7 @@ import org.springframework.data.mongodb.core.query.Query
 import reactor.test.StepVerifier
 import java.time.Instant
 
-@SpringBootTest
+@SpringBootTest(properties = ["alerting.matching.enabled=false"])
 @EmbeddedMongo
 class MongoEventRepositoryComponentTest {
 
@@ -36,6 +37,7 @@ class MongoEventRepositoryComponentTest {
             externalId = "us7000abcd",
             category = EventCategory.EARTHQUAKE,
             title = "M 6.1 - Off the coast",
+            severity = Severity.HIGH,
             occurredAt = Instant.parse("2026-12-01T10:00:00Z"),
             fetchedAt = Instant.parse("2026-12-01T10:01:00Z"),
         )

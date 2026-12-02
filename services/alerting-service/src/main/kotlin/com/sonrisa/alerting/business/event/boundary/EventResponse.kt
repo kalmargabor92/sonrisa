@@ -2,6 +2,7 @@ package com.sonrisa.alerting.business.event.boundary
 
 import com.sonrisa.alerting.business.event.entity.Event
 import com.sonrisa.alerting.business.event.entity.EventCategory
+import com.sonrisa.alerting.business.event.entity.Severity
 import java.time.Instant
 
 data class EventResponse(
@@ -12,6 +13,7 @@ data class EventResponse(
     val title: String,
     val summary: String?,
     val url: String?,
+    val severity: Severity,
     val occurredAt: Instant,
 ) {
     companion object {
@@ -23,6 +25,7 @@ data class EventResponse(
             title = event.title,
             summary = event.summary,
             url = event.url,
+            severity = event.severity,
             occurredAt = event.occurredAt,
         )
     }

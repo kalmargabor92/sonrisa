@@ -559,3 +559,66 @@ Entry format:
 
 **User corrections:**
 - The user overrode the slice-1 package-by-feature layout (`event/`, `delivery/`, `admin/`, planned `messaging/`) → replaced by `business` / `integration` in both services and all docs.
+
+---
+
+## 21. Slice 2 – users, rule/channel model, persistence, real matcher (POC scope cuts)
+**Date:** 2026-12-02
+**User Input:**
+> Continue with the Rules and Data model. CRUD for users, persistence and for real matcher. For Rules do not create CRUD. Create a note about that, for saving time and money I will not implement everything, this is a POC not a fully production ready solution.
+
+**Output:**
+- **Clarifying questions (AskUserQuestion)** before coding:
+  - user CRUD vs `02-requirements.md` §10 / AC-03.4 / AC-28.3
+  - whether channels get an API
+- **Build:** catalog entry `spring-security-crypto` (BOM-managed, no version); added to `services/alerting-service/build.gradle.kts`.
+- **alerting-service, `business`:**
+  - `event/entity`: `Event` gains `severity`, `location: GeoPoint?`, `attributes: EventAttributes` (magnitude, symbol, windowMinutes, changePct) and `matchState` (`PENDING`/`DONE`). New enums `Severity`, `MatchState`. `EventRepository` gains `findPendingMatch`, `markMatched`. `EventResponse` shows severity.
+  - `user`: `User`, `Role`; `UserService.register` (US-03: email trimmed + lower-cased, password ≥ 8, always `USER`, sealed `Registration`); `AdminUserQueryService` (US-28); ports `UserRepository` (`insertIfAbsent`), `PasswordHasher`; `RegistrationController` `POST /api/auth/register` (201 / 400 / 409); `AdminUserController` `GET /api/admin/users`, `GET /api/admin/users/{id}` (404); DTOs without password hash or channel settings.
+  - `channel` (model only): `ChannelConfig`, `DisabledReason`, `ChannelConfigRepository` port.
+  - `rule` (no CRUD): `AlertRule` with sealed `RuleCondition` (`EarthquakeCondition` + optional `GeoArea`, `MarketCondition`, `NewsCondition`), default cooldown (AC-10.3), `RuleRepository` port with atomic `claimCooldown`.
+  - `match`: pure `RuleMatcher` (enabled, category, I-4, minSeverity, condition), `GeoDistance` (haversine), `MatchService` (insert match → claim cooldown → `NOTIFIED` / `SUPPRESSED_COOLDOWN`; `matchPending` marks events `DONE`), `MatchingScheduler` (`alerting.matching.*`), `Match` / `MatchStatus`, `MatchRepository` port.
+  - `AlertingConfiguration`: `@EnableScheduling`, UTC `Clock` bean.
+- **alerting-service, `integration`:** `security/BcryptPasswordHasher` (`boundedElastic`); `mongodb/{user,channel,rule,match}` documents + repositories. Indexes:
+  - unique `users.email`
+  - `channel_configs.userId`, and `unsubscribeToken` (unique)
+  - `alert_rules (category, enabled)` and `userId`
+  - `matches (eventId, ruleId)`, unique
+  - `events.matchState`
+  - The rule condition is stored as one flat subdocument.
+- **`application.properties`:** `alerting.matching.enabled/interval-ms/batch-size`.
+- **Tests:**
+  - unit: `RuleMatcherTest` (AC-08_7, AC-09_2, AC-11_1/2, AC-17_1–3, AC-18_1, AC-20_1–3 + edge cases), `GeoDistanceTest`, `AlertRuleTest` (AC-10_3), `RuleDocumentTest`
+  - component: `MatchServiceComponentTest` (AC-20_1/2/4, AC-09_2, AC-15_3, AC-10_1/2/3, matchPending), `RegistrationComponentTest` (AC-03_1–3), `AdminUsersComponentTest` (AC-28_1–3, 404)
+  - existing event fixtures updated for the required `severity`
+- **Docs:**
+  - `04-implementation-status.md`: new *POC scope cuts* section, slice-2 AC table, summary
+  - `03-architecture.md` §12: D-17 (POC scope cuts), D-18 (matcher crash window)
+  - `services/alerting-service/CLAUDE.md`: packages, rules, test rule for the scheduler
+  - `README.md`: endpoints, curl examples, matcher env variables
+- **Checks:** no line over 160 characters (grep). **Not compiled or run**: Gradle can't run in the agent sandbox, so the user needs to run `./gradlew check`.
+
+**Decisions:**
+- **No rule CRUD, as asked.** Rules are persisted and fully evaluated by the matcher, and inserted through `RuleRepository` in tests and seed data. AC-08.1–08.6, AC-09.1, 09.3 and 09.4 are listed as cut, not silently dropped (D-17). `02-requirements.md` was not edited; the cut is a scope decision for this POC, not a requirements change.
+- **Matcher stops at `Match` records.** Creating one delivery per channel needs the cross-service contract (D-16, open), so AC-20.1, 20.4 and 10.1/10.2 are 🟡: the tests assert the match / suppression and say so. Rejected: inventing a delivery request format in code, because D-16 must be decided by the user.
+- **Cooldown** is one conditional `updateFirst` (`lastFiredAt` null or ≤ now − cooldown) and checks `matchedCount`, not `modifiedCount`. With a zero cooldown in the same instant, the value doesn't change and `modifiedCount` would be 0.
+- **I-4 boundary:** an event at exactly `createdAt` matches (`occurredAt ≥ createdAt`).
+- **Matcher rules:**
+  - A missing event attribute never matches.
+  - The market symbol is compared case-insensitively, the window must be equal, and `abs(changePct) ≥ percentChange` (AC-17.2: −5 % matches 5).
+  - NEWS keywords may be split across title and summary.
+  - An empty keyword list never matches.
+- The condition is stored as a flat subdocument keyed by `category`, instead of polymorphic `_class` hints, so renaming a Kotlin class can't break stored rules. `RuleDocumentTest` covers the round trip.
+- Email uniqueness is case-insensitive because the email is normalized before saving. The admin list sorts oldest first. Counts are two queries per user (≤ 100 per page); this is noted as a POC trade-off, and an aggregation would replace it later.
+- The admin detail omits channel `settings`, because they can hold Slack webhook secrets (US-31 masking comes with the channel slice).
+- **AI self-corrections:**
+  - `RuleMatcher.earthquake` first had 5 returns, which detekt's default `ReturnCount` (max 2) would reject. Rewritten as one expression.
+  - `block() ?: 0` mixed `Long` and `Int`; changed to `0L`.
+  - Spring caches test contexts, so the two existing component tests would have kept a live matcher scheduler running against the shared embedded Mongo and raced the matcher tests. All `@SpringBootTest`s now set `alerting.matching.enabled=false`, and this rule is in the service CLAUDE.md.
+  - Overwrote the event files without re-reading them first. Checked with `git diff` and the transcript: they only contained my own changes, so no user edits were lost.
+- Known gap recorded as D-18: a crash between inserting a match and claiming the cooldown leaves a `PENDING` match, and that alert is lost.
+
+**User corrections:**
+- Rule CRUD explicitly excluded by the user ("For Rules do not create CRUD … this is a POC") → POC scope cuts section + D-17 instead of a rule API.
+- AskUserQuestion: user CRUD = **"Stay in scope"** → only register + read-only admin list/detail. No update or delete (§10, AC-03.4, AC-28.3), although the prompt said "CRUD for users".
+- AskUserQuestion: channels = **"Model only"** → `ChannelConfig` entity + persistence, no channel API.

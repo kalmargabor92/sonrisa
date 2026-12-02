@@ -13,6 +13,7 @@ dependencies {
     implementation(libs.bundles.reactor)
     implementation(project(":commons:mongo-reactive"))
     implementation(project(":commons:web"))
+    implementation(libs.spring.security.crypto)
 
     testImplementation(libs.reactor.test)
 }

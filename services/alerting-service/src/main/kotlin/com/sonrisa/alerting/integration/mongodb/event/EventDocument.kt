@@ -1,10 +1,15 @@
 package com.sonrisa.alerting.integration.mongodb.event
 
 import com.sonrisa.alerting.business.event.entity.Event
+import com.sonrisa.alerting.business.event.entity.EventAttributes
 import com.sonrisa.alerting.business.event.entity.EventCategory
+import com.sonrisa.alerting.business.event.entity.GeoPoint
+import com.sonrisa.alerting.business.event.entity.MatchState
+import com.sonrisa.alerting.business.event.entity.Severity
 import org.springframework.data.annotation.Id
 import org.springframework.data.mongodb.core.index.CompoundIndex
 import org.springframework.data.mongodb.core.index.CompoundIndexes
+import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 import java.time.Instant
 
@@ -24,8 +29,12 @@ data class EventDocument(
     val title: String,
     val summary: String? = null,
     val url: String? = null,
+    val severity: Severity,
+    val location: GeoPoint? = null,
+    val attributes: EventAttributes = EventAttributes(),
     val occurredAt: Instant,
     val fetchedAt: Instant,
+    @Indexed val matchState: MatchState,
 ) {
     fun toEntity() = Event(
         id = id,
@@ -35,8 +44,12 @@ data class EventDocument(
         title = title,
         summary = summary,
         url = url,
+        severity = severity,
+        location = location,
+        attributes = attributes,
         occurredAt = occurredAt,
         fetchedAt = fetchedAt,
+        matchState = matchState,
     )
 
     companion object {
@@ -48,8 +61,12 @@ data class EventDocument(
             title = event.title,
             summary = event.summary,
             url = event.url,
+            severity = event.severity,
+            location = event.location,
+            attributes = event.attributes,
             occurredAt = event.occurredAt,
             fetchedAt = event.fetchedAt,
+            matchState = event.matchState,
         )
     }
 }
